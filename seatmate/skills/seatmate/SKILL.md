@@ -16,9 +16,9 @@ The command prints English. Reply in the user's language. On first use, or when 
 ## Start recording
 
 1. Remind the user first: **get the speakers' consent before recording.**
-2. Ask for the event name and the language: auto (default), English only or Chinese only. Do not ask for what the user already said.
-3. Run `seatmate start "<name>" --lang <auto|en|zh>`.
-4. Exit code 3: the folder is cloud-synced or inside a git repository. Relay the warning and ask whether to continue or use another folder; rerun with `--accept-location` only if the user agrees. Exit code 1: relay the error and follow setup.md.
+2. Ask for the event name and the language: auto (default), English only or Chinese only. Do not ask for what the user already said. Run `seatmate folder` as well: when it says `Not chosen yet`, follow "Where recordings are saved" in setup.md.
+3. Run `seatmate start "<name>" --lang <auto|en|zh>`. It saves in the recordings folder; add `--here` only when the user wants this recording in the current folder.
+4. Exit code 3: the folder is cloud-synced or inside a git repository. Relay the warning and ask whether to continue or use another folder (`seatmate folder "<path>"`); rerun with `--accept-location` only if the user agrees. Exit code 1: relay the error and follow setup.md.
 5. Open live captions. If you have a tool that runs commands in the Claude desktop app's terminal pane, open a new tab named "Live captions", run `seatmate captions` there and show the pane. Otherwise run `seatmate open-captions` (opens a new Terminal window). Captions start after about 20 to 30 seconds.
 6. Tell the user: the folder and the input device; the **orange microphone indicator** stays in the menu bar while recording; to stop, say "stop recording" or run `seatmate stop` in a terminal; when the whole event is in one language, locking it with `seatmate lang en` or `zh` is the most reliable.
 
@@ -28,6 +28,7 @@ The command prints English. Reply in the user's language. On first use, or when 
 - Stop with `seatmate stop`. If segments are still being transcribed, say that `transcript.md` updates by itself when they finish. Then ask whether the user wants a summary.
 - Switch language with `seatmate lang <auto|en|zh>`: later segments use it at once; captions use it after they are reopened.
 - When asked about the recording's state or how long it has run, always run `seatmate status`. Never guess.
+- When the user asks where the files are or wants to open them, run `seatmate reveal`: it shows the latest recording in Finder.
 
 ## Answer questions
 

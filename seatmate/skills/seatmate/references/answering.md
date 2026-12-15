@@ -1,14 +1,16 @@
 # Answering from the transcript
 
-Run `seatmate status` to find the event folder (the `Folder:` line). It contains:
+Read the latest recording through the command, not with file tools: its folder is usually outside the folders this session may read.
 
-- `live.md`: sentences confirmed by the live captions, each line starting with the time. The most recent source.
-- `transcript.md`: the full transcript. `## HH:MM:SS` marks when each segment starts. Better quality, but up to a little over two minutes behind.
-- `summary.md`: your summary (only after you have written one).
+- `seatmate live --minutes N`: the sentences the live captions confirmed in the last N minutes (the contents of `live.md`), each line starting with the time. The most recent source.
+- `seatmate transcript --minutes N`: the last N minutes of the transcript (`transcript.md`). `## HH:MM:SS` marks when each segment starts. Better quality, but up to a little over two minutes behind. Without `--minutes` it prints the whole transcript.
+- `seatmate summary`: the summary you saved earlier (`summary.md`), if there is one.
+
+Minutes are counted back from the latest sentence or segment, so they also work after the recording has stopped.
 
 ## "What is the speaker saying now?"
 
-Read the last few minutes of `live.md` (for example `tail -n 40`) and the last one or two segments of `transcript.md`. Answer in two or three sentences.
+Run `seatmate live --minutes 3` and `seatmate transcript --minutes 5`. Answer in two or three sentences.
 
 ## "What were the key points just now?"
 
@@ -20,7 +22,17 @@ From the transcript and what the user cares about, draft questions that can be r
 
 ## "Summarize"
 
-Read the whole transcript and write `summary.md` in the event folder. With several speakers or sessions, summarize each one (topic, key points, figures, Q&A), then list what they have in common. Tell the user where the file is and give a short recap.
+Read the whole transcript with `seatmate transcript`. With several speakers or sessions, summarize each one (topic, key points, figures, Q&A), then list what they have in common. Save the summary by sending the Markdown to `seatmate summary --write` on standard input:
+
+```bash
+seatmate summary --write <<'SEATMATE_SUMMARY'
+# <event name>: summary
+
+...
+SEATMATE_SUMMARY
+```
+
+The command prints where `summary.md` was saved. Tell the user where the file is and give a short recap.
 
 ## Errors in the transcript
 

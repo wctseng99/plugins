@@ -33,15 +33,20 @@ class PluginLayoutTest(unittest.TestCase):
         self.assertIn('"${CLAUDE_SKILL_DIR}/../../bin/seatmate"', text)
         self.assertTrue(os.access(skill.parent / ".." / ".." / "bin" / "seatmate", os.X_OK))
         for must in ("--accept-location", "open-captions", "seatmate status", "orange", "consent", "memory",
-                     "references/answering.md", "references/setup.md"):
+                     "references/answering.md", "references/setup.md", "seatmate folder", "Not chosen yet",
+                     "--here", "seatmate reveal"):
             self.assertIn(must, text)
         self.assertLessEqual(len(text.splitlines()), 45, "SKILL.md should keep only the main flow")
         answering = (skill.parent / "references" / "answering.md").read_text(encoding="utf-8")
-        for must in ("live.md", "transcript.md", "summary.md", "misheard", "What is the speaker saying"):
+        for must in ("live.md", "transcript.md", "summary.md", "misheard", "What is the speaker saying",
+                     "seatmate live --minutes", "seatmate transcript --minutes", "seatmate summary --write"):
             self.assertIn(must, answering)
         setup = (skill.parent / "references" / "setup.md").read_text(encoding="utf-8")
         for must in ("seatmate doctor", "--download-model", "xcode-select --install", "microphone access",
-                     "--install-link", "brew install"):
+                     "--install-link", "brew install", "Where should recordings and transcripts be saved?",
+                     "`/Users/<name>/Seatmate` (default): Stored on this Mac and outside iCloud sync.",
+                     "Custom folder: Save to a folder you specify.", "full path", "seatmate folder --default", 'seatmate folder "<path>"',
+                     "--accept-location", "do not hold the recording up"):
             self.assertIn(must, setup)
 
     def test_instructions_are_in_english(self):
@@ -80,6 +85,13 @@ class PluginLayoutTest(unittest.TestCase):
                         "Privacy and safety", "Troubleshooting", "Uninstall", "License"):
             self.assertRegex(text, rf"(?m)^## .*{heading}")
         self.assertIn("/plugin install seatmate@plugins", text)
+        self.assertIn("~/Seatmate", text)
+
+    def test_versions_match(self):
+        from seatmate import __version__
+        manifest = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], __version__)
+        self.assertIn(f"## {__version__} ", (PLUGIN / "CHANGELOG.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

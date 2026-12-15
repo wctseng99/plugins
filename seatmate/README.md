@@ -27,8 +27,8 @@ Upgrading from `meeting-notes` (0.2.x)? Follow the 0.3.0 steps in the [changelog
 
 ## Get started
 
-1. Open Claude Code in the folder where recordings should go, for example `~/Desktop/recordings`.
-2. Say **"start recording"** (or 「開始錄音」). Claude checks your setup the first time, reminds you to get the speaker's consent, asks for a name and opens live captions.
+1. In Claude Code, say **"start recording"** (or 「開始錄音」). Claude checks your setup the first time, reminds you to get the speaker's consent, asks for a name and opens live captions.
+2. The first time, Claude also asks where recordings should be saved. The default is the `Seatmate` folder in your home folder; you can choose another folder then, or change it later by asking Claude.
 3. Ask questions whenever you like. Say **"stop recording"** when it's over, then **"summarize"**.
 
 The first run checks for `ffmpeg`, `whisperkit-cli` and `opencc` (installed with Homebrew), builds the small recorder with the Xcode Command Line Tools, and finds the speech model. If you already use MacWhisper with the large-v3 turbo model, Seatmate reuses it; otherwise it downloads about 1.5 GB. Claude asks before installing or downloading anything.
@@ -43,6 +43,8 @@ The first run checks for `ffmpeg`, `whisperkit-cli` and `opencc` (installed with
 | how is the recording going? | `/seatmate:status` | State, time recorded, transcription progress |
 | open captions | `/seatmate:captions` | Reopen live captions |
 | summarize | `/seatmate:summary` | Write `summary.md` |
+| where are my recordings? | | Show the latest recording in Finder |
+| save recordings in another folder | | Change the recordings folder for new recordings |
 | what is the speaker saying? key points? a question for the speaker? | | Claude reads the transcript and answers |
 
 ```
@@ -85,7 +87,7 @@ In auto mode the first ten or so seconds after a language switch (for example, a
 
 ## Files
 
-Each recording gets a folder inside the folder Claude Code was opened in:
+Each recording gets its own folder inside your recordings folder, which is `~/Seatmate` unless you chose another:
 
 ```
 2026-01-15_weekly-seminar/
@@ -95,7 +97,12 @@ Each recording gets a folder inside the folder Claude Code was opened in:
   summary.md                      summary (when you ask for one)
 ```
 
-If that folder is synced to iCloud, Dropbox and so on, or is inside a git repository, you are warned before recording starts. Settings and the recorder live in `~/Library/Application Support/seatmate/`.
+- `seatmate folder` shows the recordings folder, `seatmate folder <path>` changes it for new recordings, and `seatmate reveal` shows the latest recording in Finder. Or ask Claude.
+- To keep one recording somewhere else, open Claude Code in that folder and say "record in this folder" (`seatmate start <name> --here`).
+- `~/Seatmate` is outside Desktop and Documents, which iCloud may sync. If the folder you choose is synced to iCloud, Dropbox and so on, or is inside a git repository, you are warned when you choose it.
+- Recordings made before 0.4.0 stay in the folders where they were made.
+
+Settings and the recorder live in `~/Library/Application Support/seatmate/`.
 
 ## Privacy and safety
 
@@ -122,7 +129,7 @@ If that folder is synced to iCloud, Dropbox and so on, or is inside a git reposi
 2. If you created the terminal command: `rm "$(brew --prefix)/bin/seatmate"`
 3. Remove settings, the recorder and any downloaded model: `rm -rf ~/Library/Application\ Support/seatmate`
 
-Recording folders (audio, transcripts, summaries) are left alone; delete them yourself if you want.
+Recording folders (audio, transcripts, summaries; in `~/Seatmate` unless you chose another folder) are left alone; delete them yourself if you want.
 
 ## License
 
