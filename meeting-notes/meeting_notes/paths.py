@@ -1,0 +1,102 @@
+"""Where meeting-notes keeps its own settings, and which event is the latest."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+from typing import Optional
+
+DEFAULTS = {
+    "model_path": None,
+    "tokenizer_path": None,
+    "default_lang": "auto",
+    "segment_seconds": 120,
+    "silence_db": -50.0,
+    "silence_minutes": 20,
+    "max_hours": 4,
+    "poll_seconds": 10,
+}
+
+
+LEGACY_NAME = "meeting-scribe"  # the plugin's name before 0.2.0
+
+
+def migrate_legacy_home(new: Path, old: Path) -> bool:
+    """Move the pre-0.2.0 settings folder to its new name, once. Returns True if it moved."""
+    if not old.is_dir():
+        return False
+    if new.exists():
+        # An empty new folder (for example one created before the move) must not block it.
+        if new.is_dir() and not [p for p in new.iterdir() if p.name != ".DS_Store"]:
+            shutil.rmtree(new)
+        else:
+            return False
+    old.rename(new)
+    for stale in (new / "bin").glob("scribe-rec-*"):  # the recorder is rebuilt under its new name
+        stale.unlink()
+    config = new / "config.json"
+    if config.exists():
+        try:
+            data = json.loads(config.read_text(encoding="utf-8"))
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            for key in ("model_path", "tokenizer_path"):
+                value = data.get(key)
+                if isinstance(value, str) and (value == str(old) or value.startswith(str(old) + os.sep)):
+                    data[key] = str(new) + value[len(str(old)):]
+            config.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"已把設定從 {old} 搬到 {new}", file=sys.stderr)
+    return True
+
+
+def app_home() -> Path:
+    env = os.environ.get("MEETING_NOTES_HOME")
+    if env:
+        home = Path(env)
+    else:
+        home = Path.home() / "Library" / "Application Support" / "meeting-notes"
+        migrate_legacy_home(home, home.parent / LEGACY_NAME)
+    home.mkdir(parents=True, exist_ok=True)
+    return home
+
+
+def _config_file() -> Path:
+    return app_home() / "config.json"
+
+
+def load_config() -> dict:
+    cfg = dict(DEFAULTS)
+    f = _config_file()
+    if f.exists():
+        cfg.update(json.loads(f.read_text(encoding="utf-8")))
+    return cfg
+
+
+def save_config(updates: dict) -> None:
+    f = _config_file()
+    stored = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    stored.update(updates)
+    f.write_text(json.dumps(stored, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _active_file() -> Path:
+    return app_home() / "active"
+
+
+def get_active() -> Optional[Path]:
+    f = _active_file()
+    if not f.exists():
+        return None
+    text = f.read_text(encoding="utf-8").strip()
+    return Path(text) if text else None
+
+
+def set_active(event_dir: Optional[Path]) -> None:
+    f = _active_file()
+    if event_dir is None:
+        f.unlink(missing_ok=True)
+    else:
+        f.write_text(str(event_dir), encoding="utf-8")

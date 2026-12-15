@@ -1,0 +1,16 @@
+{
+  "description": "Tell a new session about a recording that is running, paused or interrupted.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/meeting-notes\" status --hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+# Who reviews changes. The last matching line wins.
+# Shared files (marketplace manifest, scripts, workflows, root README).
+* @wctseng99
+
+# One line per plugin: its folder and the people responsible for it.
+/meeting-notes/ @wctseng99

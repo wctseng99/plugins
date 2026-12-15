@@ -1,0 +1,15 @@
+# OS files
+.DS_Store
+
+# Editor files
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local settings
+*.local.json
+*.local.md

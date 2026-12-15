@@ -1,0 +1,19 @@
+{
+  "name": "plugins",
+  "owner": {
+    "name": "wctseng99"
+  },
+  "metadata": {
+    "description": "wctseng99 的 Claude Code 外掛"
+  },
+  "plugins": [
+    {
+      "name": "meeting-notes",
+      "description": "會議與研討會的錄音、即時字幕、逐字稿與摘要，並讓 Claude 根據逐字稿回答問題（Apple 晶片 Mac）",
+      "source": "./meeting-notes",
+      "author": {
+        "name": "wctseng99"
+      }
+    }
+  ]
+}

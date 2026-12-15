@@ -1,0 +1,21 @@
+Transcribing audio stream, press Ctrl+C to stop.
+---
+Current text: Waiting for speech...
+---
+Unconfirmed segment: Thank you very much.
+Current text: In this talk
+---
+Confirmed segment: Thank you very much.
+Unconfirmed segment: In this talk, we will look
+Current text: at three
+---
+Confirmed segment: Thank you very much.
+Confirmed segment: In this talk, we will look at three examples from recent projects.
+Unconfirmed segment: 我们用这个方法来做测试
+Current text: 然后
+---
+Confirmed segment: Thank you very much.
+Confirmed segment: In this talk, we will look at three examples from recent projects.
+Confirmed segment: 我们用这个方法来做测试。
+Current text: Waiting for speech...
+---

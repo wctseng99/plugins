@@ -1,0 +1,26 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the manifests fit together
+        run: python3 scripts/validate.py
+      - name: Test the validator
+        run: python3 -m unittest discover -s scripts/tests -v
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Check the manifest format
+        run: |
+          claude plugin validate .
+          for manifest in */.claude-plugin/plugin.json; do
+            claude plugin validate "${manifest%%/*}"
+          done
