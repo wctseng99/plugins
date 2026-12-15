@@ -1,6 +1,6 @@
 # plugins
 
-Claude Code plugins by [wctseng99](https://github.com/wctseng99). Each plugin is a standalone directory at the repository root with its own `.claude-plugin/plugin.json` manifest.
+Claude Code plugins. Each plugin is a standalone directory at the repository root with its own `.claude-plugin/plugin.json` manifest.
 
 ## Plugins
 
