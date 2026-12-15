@@ -9,7 +9,7 @@ from unittest import mock
 
 from seatmate import doctor
 from seatmate.doctor import (check_arch, check_device, check_memory, check_model, check_recorder,
-                           check_tools, download_model, install_link, mic_level_check)
+                           check_recordings, check_tools, download_model, install_link, mic_level_check)
 from seatmate.models import MACWHISPER_MODEL, MACWHISPER_TOKENIZER, resolve_model
 from seatmate.paths import load_config
 from tests.helpers import temp_home
@@ -30,6 +30,18 @@ class ChecksTest(unittest.TestCase):
         fixes = " ".join(c.fix for c in failed)
         self.assertIn("brew install whisperkit-cli", fixes)
         self.assertIn("brew install opencc", fixes)
+
+    def test_recordings_folder(self):
+        home = Path("/Users/someone")
+        c = check_recordings({"recordings_dir": None}, home)
+        self.assertTrue(c.ok)
+        self.assertFalse(c.required)
+        self.assertIn("/Users/someone/Seatmate", c.message)
+        self.assertIn("not chosen yet", c.message)
+        self.assertIn("seatmate folder --default", c.message)
+        c = check_recordings({"recordings_dir": "/Volumes/Talks"}, home)
+        self.assertTrue(c.ok)
+        self.assertEqual(c.message, "Recordings folder: /Volumes/Talks")
 
     def test_model_from_config(self):
         with temp_home(), tempfile.TemporaryDirectory() as d:

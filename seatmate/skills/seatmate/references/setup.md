@@ -8,6 +8,22 @@ Run `seatmate doctor`, tell the user each result briefly, then handle what faile
 - **No Homebrew**: give the user the install command that doctor printed and ask them to run it in a terminal themselves (it asks for their password). Do not install it for them.
 - **No speech model**: say that it is a download of about 1.5 GB, and run `seatmate doctor --download-model` only after the user agrees (it takes a few minutes; run it in the background).
 - **The recorder cannot be prepared**: ask the user to run `xcode-select --install`.
+- **Recordings folder not chosen yet**: follow "Where recordings are saved" below. A download or an install that is still running is a good moment to ask.
+
+## Where recordings are saved
+
+Every recording gets its own folder inside one recordings folder: by default the "Seatmate" folder in the user's home folder. `seatmate folder` shows it. When it says `Not chosen yet`, ask once:
+
+> Where should recordings and transcripts be saved?
+> - `/Users/<name>/Seatmate` (default): Stored on this Mac and outside iCloud sync.
+> - Custom folder: Save to a folder you specify.
+
+- Show the default as the full path that `seatmate folder` prints, not as `~/Seatmate` and not as a description of the folder.
+- Ask it together with the event name and the language. When it would be the only question, do not hold the recording up: start recording first, then ask.
+- **The default**, or the user has no preference: run `seatmate folder --default`.
+- **Custom folder**: let the user pick one if you have a tool that shows a folder picker; otherwise ask for the path. Then run `seatmate folder "<path>"`. If they cancel the picker, do not open it again and do not choose for them: ask whether they want to type a path or keep the default.
+- Exit code 3: that folder is cloud-synced or inside a git repository. Relay the warning and ask whether to use it anyway (rerun with `--accept-location`) or to choose another.
+- Afterwards confirm the full path of the recordings folder. Say that you can show the folder in Finder (`seatmate reveal`) and that they can change it at any time by asking you. A change applies to new recordings; earlier ones stay where they are.
 
 ## Microphone
 

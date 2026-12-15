@@ -17,7 +17,22 @@ DEFAULTS = {
     "silence_minutes": 20,
     "max_hours": 4,
     "poll_seconds": 10,
+    "recordings_dir": None,
 }
+
+# In the home folder itself: outside Desktop and Documents, which iCloud may sync and macOS guards.
+RECORDINGS_FOLDER = "Seatmate"
+
+
+def recordings_dir(cfg: dict, home: Path) -> Path:
+    """The folder new recordings go to: the one the user chose, or Seatmate in the home folder."""
+    chosen = cfg.get("recordings_dir")
+    return Path(chosen) if chosen else home / RECORDINGS_FOLDER
+
+
+def recordings_chosen(cfg: dict) -> bool:
+    """True once the user has chosen (or confirmed) the recordings folder; it was checked then."""
+    return bool(cfg.get("recordings_dir"))
 
 
 # Earlier names of the plugin, newest first: meeting-notes (0.2.x), meeting-scribe (0.1.x).

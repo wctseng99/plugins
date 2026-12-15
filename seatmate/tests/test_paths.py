@@ -22,8 +22,22 @@ class PathsTest(unittest.TestCase):
         self.assertEqual(DEFAULTS, {
             "model_path": None, "tokenizer_path": None, "default_lang": "auto",
             "segment_seconds": 120, "silence_db": -50.0, "silence_minutes": 20,
-            "max_hours": 4, "poll_seconds": 10,
+            "max_hours": 4, "poll_seconds": 10, "recordings_dir": None,
         })
+
+    def test_recordings_folder_defaults_to_seatmate_in_home(self):
+        from seatmate.paths import DEFAULTS, recordings_chosen, recordings_dir
+        home = Path("/Users/someone")
+        self.assertEqual(recordings_dir(DEFAULTS, home), home / "Seatmate")
+        self.assertFalse(recordings_chosen(DEFAULTS))
+
+    def test_recordings_folder_chosen(self):
+        from seatmate.paths import load_config, recordings_chosen, recordings_dir, save_config
+        with temp_home() as h:
+            save_config({"recordings_dir": str(h / "會議 錄音")})
+            cfg = load_config()
+            self.assertEqual(recordings_dir(cfg, Path("/Users/someone")), h / "會議 錄音")
+            self.assertTrue(recordings_chosen(cfg))
 
     def test_save_merges(self):
         from seatmate.paths import load_config, save_config
@@ -47,7 +61,7 @@ class CliVersionTest(unittest.TestCase):
     def test_cli_version(self):
         r = subprocess.run([CLI_BIN, "--version"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.strip(), "seatmate 0.3.1")
+        self.assertEqual(r.stdout.strip(), "seatmate 0.4.0")
 
     def test_cli_version_via_symlink(self):
         with tempfile.TemporaryDirectory() as d:
@@ -55,7 +69,7 @@ class CliVersionTest(unittest.TestCase):
             os.symlink(CLI_BIN, link)
             r = subprocess.run([str(link), "--version"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), "seatmate 0.3.1")
+            self.assertEqual(r.stdout.strip(), "seatmate 0.4.0")
 
 
 if __name__ == "__main__":

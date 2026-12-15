@@ -25,10 +25,12 @@ class CliEndToEndTest(unittest.TestCase):
         self.tmp = Path(self._tmp.name)
         self.cwd = self.tmp / "研討 資料夾"
         self.cwd.mkdir()
+        self.user_home = self.tmp / "home"  # so the default recordings folder is never the real ~/Seatmate
+        self.user_home.mkdir()
         save_config({"segment_seconds": 2, "poll_seconds": 0.3,
                      "model_path": str(self.tmp), "tokenizer_path": str(self.tmp)})
         self.env = dict(os.environ, SEATMATE_FFMPEG_INPUT=TONE, SEATMATE_WHISPER=str(FIXTURES / "fake_whisper.py"),
-                        SEATMATE_NO_NOTIFY="1")
+                        SEATMATE_NO_NOTIFY="1", HOME=str(self.user_home))
 
     def tearDown(self):
         self.cli("stop", "--wait", "30")
@@ -55,6 +57,8 @@ class CliEndToEndTest(unittest.TestCase):
         r = self.cli("start", "測試")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(str(self.event()), r.stdout)
+        self.assertEqual(self.event().parent, self.user_home / "Seatmate")
+        self.assertEqual(list(self.cwd.iterdir()), [])
         pids = [self.pid(n) for n in ("recorder", "transcriber", "caffeinate")]
         time.sleep(5)
         r = self.cli("stop", "--wait", "30")
@@ -106,15 +110,42 @@ class CliEndToEndTest(unittest.TestCase):
         time.sleep(0.5)
         self.assertFalse(is_alive(caf))
 
-    def test_location_warning(self):
+    def test_here_location_warning(self):
         repo = self.tmp / "repo"
         (repo / ".git").mkdir(parents=True)
-        r = self.cli("start", "測試", cwd=repo)
+        r = self.cli("start", "測試", "--here", cwd=repo)
         self.assertEqual(r.returncode, 3)
         self.assertIn("git", r.stdout)
+        self.assertIn("To record here anyway", r.stdout)
         self.assertEqual([p.name for p in repo.iterdir()], [".git"])
-        r = self.cli("start", "測試", "--accept-location", cwd=repo)
+        r = self.cli("start", "測試", "--here", "--accept-location", cwd=repo)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.event().parent.resolve(), repo.resolve())
+        self.assertFalse((self.user_home / "Seatmate").exists())
+
+    def test_default_folder_is_checked_until_chosen(self):
+        (self.user_home / ".git").mkdir()  # a home folder kept in git, as some people keep their dotfiles
+        r = self.cli("start", "測試")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("git", r.stdout)
+        self.assertIn("seatmate folder <path>", r.stdout)
+        self.assertFalse((self.user_home / "Seatmate").exists())
+        self.assertIsNone(self.event())
+        chosen = self.tmp / "錄音 資料夾"
+        self.assertEqual(self.cli("folder", str(chosen)).returncode, 0)
+        r = self.cli("start", "測試")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.event().parent, chosen)
+
+    def test_start_when_the_folder_cannot_be_created(self):
+        blocker = self.tmp / "a-file"
+        blocker.write_text("", encoding="utf-8")
+        save_config({"recordings_dir": str(blocker / "recordings")})
+        r = self.cli("start", "測試")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Could not create a folder", r.stdout)
+        self.assertIn("--here", r.stdout)
+        self.assertIsNone(self.event())
 
     def test_lang_switch(self):
         self.assertEqual(self.cli("start", "測試", "--lang", "en").returncode, 0)

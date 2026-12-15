@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (2026-12-15)
+
+- **Recordings now go to one recordings folder**, `~/Seatmate` by default, instead of the folder Claude Code was opened in. Where you happen to open Claude no longer decides where a recording ends up, and a recording started in the desktop app without a project folder is no longer deleted together with that session.
+- The first time, Claude asks once where recordings and transcripts should be saved: the `Seatmate` folder (the default) or a folder you choose. Change it later with `seatmate folder <path>`, or by asking Claude. The warning about cloud-synced folders and git repositories now comes when you choose the folder, not when a recording is about to start.
+- `seatmate start <name> --here` records in the current folder, as every recording did before 0.4.0.
+- New commands: `seatmate folder` (show or choose the recordings folder), `seatmate transcript` and `seatmate live` (print the transcript or the live caption sentences; `--minutes N` prints the last N minutes), `seatmate summary` (print the summary; `--write` saves the text on standard input as `summary.md`) and `seatmate reveal` (show the latest recording in Finder). Claude reads and saves through these commands, so it does not need access to the recordings folder itself.
+- `seatmate doctor` shows the recordings folder.
+- **Upgrading**: recordings you already have stay where they are, and `seatmate resume` still continues the latest one in its own folder.
+
 ## 0.3.1 (2026-12-15)
 
 - The descriptions shown in the plugin list, the marketplace, the skill list and the slash-command menu are now in English. The skill still lists its Chinese trigger phrases (「開始錄音」 and so on), so asking in Chinese works as before.

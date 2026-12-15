@@ -17,8 +17,10 @@ from seatmate.event import (append_text, create_event, divider, read_meta, state
 from seatmate.lang import LANG_LABELS, LANG_MODES
 from seatmate.models import resolve_model
 from seatmate.notify import notify
-from seatmate.paths import get_active, load_config, set_active
+from seatmate.paths import (RECORDINGS_FOLDER, get_active, load_config, recordings_chosen, recordings_dir,
+                            save_config, set_active)
 from seatmate.proc import is_alive, read_pid, spawn_detached, stop_pid
+from seatmate.reading import live_tail, transcript_tail
 from seatmate.recorder import default_input_device, input_args_from_env, recording_cmd
 
 CLI_PATH = Path(__file__).resolve().parent.parent / "bin" / "seatmate"
@@ -122,15 +124,24 @@ def cmd_start(args) -> int:
     if device is None:
         print("No default input device found.")
         return 1
-    cwd = Path.cwd()
-    warnings = sync_warnings(cwd, Path.home())
+    if args.here:
+        parent, checked = Path.cwd(), False
+    else:  # a folder the user chose was checked when they chose it
+        parent, checked = recordings_dir(cfg, Path.home()), recordings_chosen(cfg)
+    warnings = [] if checked else sync_warnings(parent, Path.home())
     if warnings and not args.accept_location:
         for w in warnings:
             print(w)
-        print("To record here anyway, add --accept-location.")
+        print("To record here anyway, add --accept-location." if args.here else
+              "To record there anyway, add --accept-location. To use another folder, run seatmate folder <path>.")
         return 3
     lang = args.lang or cfg["default_lang"]
-    event = create_event(cwd, args.name, date.today())
+    try:
+        event = create_event(parent, args.name, date.today())
+    except OSError as e:
+        print(f"Could not create a folder for the recording in {parent}: {e}")
+        print("Choose another folder with seatmate folder <path>, or add --here to record in the current folder.")
+        return 1
     update_meta(event, name=args.name, lang=lang, status="recording", stop_reason=None,
                 run_started_at=time.time(), device=device, model_path=str(model),
                 tokenizer_path=str(tokenizer))
@@ -268,6 +279,128 @@ def cmd_lang(args) -> int:
     return 0
 
 
+def cmd_folder(args) -> int:
+    cfg = load_config()
+    home = Path.home()
+    if args.path is None and not args.default:
+        print(f"Recordings folder: {recordings_dir(cfg, home)}")
+        if not recordings_chosen(cfg):
+            print("Not chosen yet: this is the default. Keep it with seatmate folder --default, "
+                  "or choose another with seatmate folder <path>.")
+        return 0
+    if args.default and args.path is not None:
+        print("Give either a path or --default, not both.")
+        return 1
+    if args.default:
+        target = home / RECORDINGS_FOLDER
+    elif not args.path.strip():
+        print("The path is empty.")
+        return 1
+    else:
+        target = Path(os.path.abspath(Path(args.path).expanduser()))
+    if target.exists() and not target.is_dir():
+        print(f"{target} is a file, not a folder.")
+        return 1
+    warnings = sync_warnings(target, home)
+    if warnings and not args.accept_location:
+        for w in warnings:
+            print(w)
+        print("To use this folder anyway, add --accept-location.")
+        return 3
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        print(f"Could not create {target}: {e}")
+        return 1
+    save_config({"recordings_dir": str(target)})
+    print(f"Recordings folder: {target}")
+    print("New recordings are saved here. Earlier recordings stay where they are.")
+    return 0
+
+
+def _read_event_file(name: str, missing: str) -> Optional[str]:
+    """The text of a file in the latest event's folder; prints why and returns None when there is none."""
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return None
+    f = event / name
+    if not f.exists():
+        print(missing.format(path=f))
+        return None
+    return f.read_text(encoding="utf-8", errors="replace")
+
+
+def _write_out(text: str) -> None:
+    sys.stdout.write(text if text.endswith("\n") or not text else text + "\n")
+
+
+def cmd_transcript(args) -> int:
+    text = _read_event_file("transcript.md", "No transcript found: {path}")
+    if text is None:
+        return 1
+    _write_out(transcript_tail(text, args.minutes) if args.minutes else text)
+    return 0
+
+
+def cmd_live(args) -> int:
+    text = _read_event_file("live.md", "No live caption sentences found: {path}")
+    if text is None:
+        return 1
+    _write_out(live_tail(text, args.minutes) if args.minutes else text)
+    return 0
+
+
+def cmd_summary(args) -> int:
+    if not args.write:
+        text = _read_event_file("summary.md", "No summary yet.")
+        if text is None:
+            return 1
+        _write_out(text)
+        return 0
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 1
+    if not event.is_dir():
+        print(f"The recording's folder is missing: {event}")
+        return 1
+    text = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+    if not text.strip():
+        print("Nothing to save: pipe the summary text to this command.")
+        return 1
+    f = event / "summary.md"
+    tmp = f.with_suffix(".md.tmp")
+    tmp.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+    tmp.replace(f)
+    print(f"Summary saved: {f}")
+    return 0
+
+
+def reveal_target(event: Optional[Path], folder: Path) -> Optional[tuple]:
+    """What to show in Finder: the latest event selected in its folder, else the recordings folder."""
+    if event is not None and event.is_dir():
+        return event, ["open", "-R", str(event)]
+    if folder.is_dir():
+        return folder, ["open", str(folder)]
+    return None
+
+
+def cmd_reveal(args) -> int:
+    import subprocess
+    found = reveal_target(get_active(), recordings_dir(load_config(), Path.home()))
+    if found is None:
+        print("No recordings yet.")
+        return 1
+    target, cmd = found
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"Could not show {target} in Finder: {r.stderr.strip()}")
+        return 1
+    print(f"Shown in Finder: {target}")
+    return 0
+
+
 def cmd_captions(args) -> int:
     from seatmate.captions import run_captions
     event = get_active()
@@ -307,7 +440,8 @@ def cmd_doctor(args) -> int:
     except ValueError:
         memsize = 0
     checks = [doctor.check_arch(platform.machine()), doctor.check_brew(), *doctor.check_tools(),
-              doctor.check_recorder(), doctor.check_model(cfg, Path.home()), doctor.check_device(device)]
+              doctor.check_recorder(), doctor.check_model(cfg, Path.home()), doctor.check_device(device),
+              doctor.check_recordings(cfg, Path.home())]
     if memsize:
         checks.append(doctor.check_memory(memsize))
     if args.mic_test and device:
@@ -334,6 +468,13 @@ def cmd_transcribe(args) -> int:
 
 # ---------- parser ----------
 
+def _minutes(value: str) -> float:
+    minutes = float(value)
+    if not minutes > 0:
+        raise argparse.ArgumentTypeError("must be more than 0")
+    return minutes
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="seatmate", description="Record a meeting, lecture or talk, show live captions and write a transcript to discuss with Claude")
     parser.add_argument("--version", action="version", version=f"seatmate {__version__}")
@@ -342,8 +483,15 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("start", help="start recording")
     p.add_argument("name", help="event name")
     p.add_argument("--lang", choices=LANG_MODES, help="language: auto (detect), en or zh")
+    p.add_argument("--here", action="store_true", help="save in the current folder instead of the recordings folder")
     p.add_argument("--accept-location", action="store_true", help="record even inside a cloud-synced or git folder")
     p.set_defaults(func=cmd_start)
+
+    p = sub.add_parser("folder", help="show or choose where recordings are saved")
+    p.add_argument("path", nargs="?", help="the folder to save new recordings in")
+    p.add_argument("--default", action="store_true", help=f"use the {RECORDINGS_FOLDER} folder in your home folder")
+    p.add_argument("--accept-location", action="store_true", help="choose a cloud-synced or git folder anyway")
+    p.set_defaults(func=cmd_folder)
 
     sub.add_parser("pause", help="pause recording").set_defaults(func=cmd_pause)
 
@@ -371,6 +519,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("captions", help="show live captions in this terminal").set_defaults(func=cmd_captions)
     sub.add_parser("open-captions", help="open a new Terminal window with live captions").set_defaults(func=cmd_open_captions)
+
+    p = sub.add_parser("transcript", help="print the latest recording's transcript")
+    p.add_argument("--minutes", type=_minutes, help="only the last N minutes, counted back from the latest segment")
+    p.set_defaults(func=cmd_transcript)
+
+    p = sub.add_parser("live", help="print the latest recording's live caption sentences")
+    p.add_argument("--minutes", type=_minutes, help="only the last N minutes, counted back from the latest sentence")
+    p.set_defaults(func=cmd_live)
+
+    p = sub.add_parser("summary", help="print the latest recording's summary, or save one")
+    p.add_argument("--write", action="store_true", help="save the text on standard input as summary.md")
+    p.set_defaults(func=cmd_summary)
+
+    sub.add_parser("reveal", help="show the latest recording in Finder").set_defaults(func=cmd_reveal)
 
     p = sub.add_parser("_transcribe")
     p.add_argument("event")

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from seatmate.models import resolve_model
-from seatmate.paths import save_config
+from seatmate.paths import recordings_chosen, recordings_dir, save_config
 from seatmate.recorder import build_recorder, recorder_bin_dir, swift_recorder_cmd
 from seatmate.transcriber import mean_volume_db
 
@@ -70,6 +70,13 @@ def check_device(name: Optional[str]) -> Check:
     if "iPhone" in name:
         message += " (this is an iPhone microphone; if that is not what you want, switch in Control Center or System Settings → Sound → Input)"
     return Check("device", True, True, message, "")
+
+
+def check_recordings(cfg: dict, home: Path) -> Check:
+    message = f"Recordings folder: {recordings_dir(cfg, home)}"
+    if not recordings_chosen(cfg):
+        message += " (the default, not chosen yet: seatmate folder --default keeps it, seatmate folder <path> changes it)"
+    return Check("recordings", True, False, message, "")
 
 
 def _record_sample(seconds: int) -> Path:
