@@ -46,7 +46,9 @@ class PluginLayoutTest(unittest.TestCase):
                      "--install-link", "brew install", "Where should recordings and transcripts be saved?",
                      "`/Users/<name>/Seatmate` (default): Stored on this Mac and outside iCloud sync.",
                      "Custom folder: Save to a folder you specify.", "full path", "seatmate folder --default", 'seatmate folder "<path>"',
-                     "--accept-location", "do not hold the recording up"):
+                     "--accept-location", "do not hold the recording up",
+                     "a picker only offers folders that exist", "`<picked>/Seatmate` (recommended)",
+                     "A path the user typed is used as it is."):
             self.assertIn(must, setup)
 
     def test_instructions_are_in_english(self):

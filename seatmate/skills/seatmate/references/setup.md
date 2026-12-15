@@ -21,7 +21,14 @@ Every recording gets its own folder inside one recordings folder: by default the
 - Show the default as the full path that `seatmate folder` prints, not as `~/Seatmate` and not as a description of the folder.
 - Ask it together with the event name and the language. When it would be the only question, do not hold the recording up: start recording first, then ask.
 - **The default**, or the user has no preference: run `seatmate folder --default`.
-- **Custom folder**: let the user pick one if you have a tool that shows a folder picker; otherwise ask for the path. Then run `seatmate folder "<path>"`. If they cancel the picker, do not open it again and do not choose for them: ask whether they want to type a path or keep the default.
+- **Custom folder**: let the user pick one if you have a tool that shows a folder picker; otherwise ask for the path. Then run `seatmate folder "<path>"`, which creates the folder when it does not exist. If they cancel the picker, do not open it again and do not choose for them: ask whether they want to type a path or keep the default.
+- **A folder from the picker**: a picker only offers folders that exist, so the user usually picks the place where the recordings folder should go, not the recordings folder itself. Unless the picked folder is empty (`ls -A` shows nothing but `.DS_Store`) or is already named `Seatmate`, ask before you run `seatmate folder`:
+
+  > Save recordings in a new `Seatmate` folder there, or in the folder you picked?
+  > - `<picked>/Seatmate` (recommended): A new folder, so recordings stay apart from what is already there.
+  > - `<picked>`: Each recording's folder goes next to what is already there.
+
+  Show both as full paths. A path the user typed is used as it is.
 - Exit code 3: that folder is cloud-synced or inside a git repository. Relay the warning and ask whether to use it anyway (rerun with `--accept-location`) or to choose another.
 - Afterwards confirm the full path of the recordings folder. Say that you can show the folder in Finder (`seatmate reveal`) and that they can change it at any time by asking you. A change applies to new recordings; earlier ones stay where they are.
 
