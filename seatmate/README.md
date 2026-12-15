@@ -27,11 +27,15 @@ Upgrading from `meeting-notes` (0.2.x)? Follow the 0.3.0 steps in the [changelog
 
 ## Get started
 
-1. In Claude Code, say **"start recording"** (or 「開始錄音」). Claude checks your setup the first time, reminds you to get the speaker's consent, asks for a name and opens live captions.
-2. The first time, Claude also asks where recordings should be saved. The default is the `Seatmate` folder in your home folder; you can choose another folder then, or change it later by asking Claude.
+1. **Set up before your first event.** In Claude Code, say **"check seatmate"** (or 「檢查 seatmate」). Claude checks your setup, installs what is missing after asking you, and asks where recordings should be saved. On a new Mac this takes a while, so do it ahead of time, not when the talk is about to start.
+2. At the event, say **"start recording"** (or 「開始錄音」). Claude reminds you to get the speaker's consent, asks for a name and opens live captions.
 3. Ask questions whenever you like. Say **"stop recording"** when it's over, then **"summarize"**.
 
-The first run checks for `ffmpeg`, `whisperkit-cli` and `opencc` (installed with Homebrew), builds the small recorder with the Xcode Command Line Tools, and finds the speech model. If you already use MacWhisper with the large-v3 turbo model, Seatmate reuses it; otherwise it downloads about 1.5 GB. Claude asks before installing or downloading anything.
+The setup check looks for `ffmpeg`, `whisperkit-cli` and `opencc` (installed with Homebrew), builds the small recorder with the Xcode Command Line Tools, and finds the speech model. If you already use MacWhisper with the large-v3 turbo model, Seatmate reuses it; otherwise it downloads about 1.5 GB. Claude asks before installing or downloading anything.
+
+Recordings are saved in the `Seatmate` folder in your home folder unless you choose another. You can change it later by asking Claude.
+
+If you skip the setup and say "start recording" straight away, Claude runs the same check then.
 
 ## Usage
 
