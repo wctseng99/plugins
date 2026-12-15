@@ -1,12 +1,12 @@
 ---
-description: 結束錄音並完成逐字稿
+description: Stop recording and finish the transcript
 allowed-tools: Bash
 ---
 
-執行：
+Run:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/bin/seatmate" stop $ARGUMENTS
 ```
 
-接下來照 seatmate 技能的規則回覆使用者。
+Then reply to the user as the seatmate skill says.

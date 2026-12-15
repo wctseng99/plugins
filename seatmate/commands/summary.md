@@ -1,6 +1,6 @@
 ---
-description: 根據逐字稿整理摘要，存成 summary.md
+description: Summarize the transcript and save it as summary.md
 allowed-tools: Bash
 ---
 
-照 seatmate 技能的 references/answering.md 裡「整理摘要」的規則：用 seatmate status 找到活動資料夾，讀 transcript.md，寫成 summary.md，再簡短告訴使用者重點和檔案位置。$ARGUMENTS 有指定範圍或重點時照著做。
+Follow the "Summarize" rules in references/answering.md of the seatmate skill: find the event folder with seatmate status, read transcript.md, write summary.md, then tell the user the key points and where the file is. If $ARGUMENTS gives a range or a focus, follow it.

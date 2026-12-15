@@ -1,13 +1,13 @@
 ---
-description: 開始錄音並打開即時字幕
-argument-hint: '[活動名稱] [--lang auto|en|zh]'
+description: Start recording and open live captions
+argument-hint: '[event name] [--lang auto|en|zh]'
 allowed-tools: Bash
 ---
 
-先做 seatmate 技能「開始錄音」的第 1、2 步（提醒取得講者同意；$ARGUMENTS 沒給活動名稱或語言時再問）。然後執行：
+First do steps 1 and 2 of "Start recording" in the seatmate skill (remind the user to get the speakers' consent; ask for the event name or language only if $ARGUMENTS does not give it). Then run:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/bin/seatmate" start $ARGUMENTS
 ```
 
-活動名稱有空白時要加引號。接下來照 seatmate 技能處理回傳碼、打開字幕並回覆使用者。
+Quote the event name if it contains spaces. Then handle the exit code, open captions and reply to the user as the seatmate skill says.

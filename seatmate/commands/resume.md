@@ -1,13 +1,13 @@
 ---
-description: 繼續錄音（接在最近一場）
+description: Resume the latest recording
 argument-hint: '[--lang auto|en|zh]'
 allowed-tools: Bash
 ---
 
-執行：
+Run:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/bin/seatmate" resume $ARGUMENTS
 ```
 
-接下來照 seatmate 技能的規則重新打開即時字幕並回覆使用者。
+Then reopen live captions and reply to the user as the seatmate skill says.

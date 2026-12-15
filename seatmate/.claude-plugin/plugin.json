@@ -1,7 +1,7 @@
 {
   "name": "seatmate",
-  "version": "0.3.0",
-  "description": "坐在你旁邊一起聽的夥伴：會議、研討會、上課或演講進行中，就能和 Claude 即時討論正在講的內容。在 Mac 上錄音、顯示即時字幕、產生逐字稿與摘要（Apple 晶片 Mac）",
+  "version": "0.3.1",
+  "description": "A companion in the next seat for meetings, seminars, lectures and talks: discuss what is being said with Claude while the event is still going on. Records on your Mac, shows live captions, and writes a transcript and a summary. Apple silicon only.",
   "author": {
     "name": "wctseng99"
   },

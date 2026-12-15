@@ -1,28 +1,28 @@
-# 根據逐字稿回答問題
+# Answering from the transcript
 
-先用 `seatmate status` 找到活動資料夾（`Folder:` 那一行）。資料夾裡有：
+Run `seatmate status` to find the event folder (the `Folder:` line). It contains:
 
-- `live.md`：即時字幕確認過的句子，每行開頭是時間，最新。
-- `transcript.md`：正式逐字稿，`## HH:MM:SS` 是每段開始的時間，品質較好，但最多慢兩分多鐘。
-- `summary.md`：你整理的摘要（整理過才有）。
+- `live.md`: sentences confirmed by the live captions, each line starting with the time. The most recent source.
+- `transcript.md`: the full transcript. `## HH:MM:SS` marks when each segment starts. Better quality, but up to a little over two minutes behind.
+- `summary.md`: your summary (only after you have written one).
 
-## 「現在在講什麼」
+## "What is the speaker saying now?"
 
-讀 `live.md` 最後幾分鐘（例如 `tail -n 40`），再看 `transcript.md` 最後一兩段，用兩三句話回答。
+Read the last few minutes of `live.md` (for example `tail -n 40`) and the last one or two segments of `transcript.md`. Answer in two or three sentences.
 
-## 「剛剛的重點」
+## "What were the key points just now?"
 
-讀最近 5 到 10 分鐘的逐字稿，條列重點。使用者指定範圍就照範圍。
+Read the last 5 to 10 minutes of the transcript and list the key points. If the user gives a range, use it.
 
-## 「幫我想問題」
+## "Help me write a question"
 
-根據逐字稿和使用者關心的方向，擬可以直接念出來的問題：講者講英文就用英文，講中文就用中文。每個問題附一句中文說明為什麼值得問。
+From the transcript and what the user cares about, draft questions that can be read aloud as they are, in the language the speaker is using. After each question, add one sentence in the user's language on why it is worth asking.
 
-## 「整理摘要」
+## "Summarize"
 
-讀整份逐字稿，寫進活動資料夾的 `summary.md`。有多位講者或多場時分場整理（題目、重點、數據、問答），最後列共同觀察。寫完告訴使用者檔案位置，並簡短摘要。
+Read the whole transcript and write `summary.md` in the event folder. With several speakers or sessions, summarize each one (topic, key points, figures, Q&A), then list what they have in common. Tell the user where the file is and give a short recap.
 
-## 逐字稿的錯誤
+## Errors in the transcript
 
-- 專有名詞常被聽錯，例如把 Kubernetes 聽成 "cooper netties"。根據上下文推斷原本的詞，並標出不確定的地方；不要硬編逐字稿裡沒有的內容。
-- `(nothing was recognized in this segment)` 和 `(transcription failed for this segment…)` 照實告訴使用者。0.3.0 之前錄的逐字稿，這兩個標記是中文：「（這段沒有辨識到內容）」「（這段轉錄失敗…）」。
+- Names and technical terms are often misheard, for example Kubernetes as "cooper netties". Work out the intended word from context and mark what you are unsure about. Never add content that is not in the transcript.
+- Report `(nothing was recognized in this segment)` and `(transcription failed for this segment…)` to the user as they are. Before 0.3.0 these two markers were written in Chinese: 「（這段沒有辨識到內容）」 and 「（這段轉錄失敗…）」.

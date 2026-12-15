@@ -1,6 +1,6 @@
 ---
-description: 打開即時字幕
+description: Open live captions
 allowed-tools: Bash
 ---
 
-依 seatmate 技能「開始錄音」第 5 步打開即時字幕：有終端機面板工具時，在新分頁執行 `"${CLAUDE_PLUGIN_ROOT}/bin/seatmate" captions`；否則執行 `"${CLAUDE_PLUGIN_ROOT}/bin/seatmate" open-captions`。
+Open live captions as in step 5 of "Start recording" in the seatmate skill: if you have a terminal pane tool, run `"${CLAUDE_PLUGIN_ROOT}/bin/seatmate" captions` in a new tab; otherwise run `"${CLAUDE_PLUGIN_ROOT}/bin/seatmate" open-captions`.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-15)
+
+- The descriptions shown in the plugin list, the marketplace, the skill list and the slash-command menu are now in English. The skill still lists its Chinese trigger phrases (「開始錄音」 and so on), so asking in Chinese works as before.
+- The skill's instructions and the slash commands are now written in English too. Claude still replies in your language.
+
 ## 0.3.0 (2026-12-15)
 
 - **Renamed**: the plugin `meeting-notes` is now `seatmate`. It is meant as a companion in the next seat: during a meeting, seminar, lecture or talk you can discuss what is being said with Claude while it is still going on. The terminal command is now `seatmate`, and the slash commands are now `/seatmate:start` and so on.

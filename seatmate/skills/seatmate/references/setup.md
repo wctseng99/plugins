@@ -1,20 +1,20 @@
-# 第一次使用與疑難排解
+# First use and troubleshooting
 
-## 環境檢查
+## Check the setup
 
-執行 `seatmate doctor`，把每一項結果簡短轉述給使用者，再依失敗的項目處理：
+Run `seatmate doctor`, tell the user each result briefly, then handle what failed:
 
-- **缺工具**（ffmpeg、whisperkit-cli、opencc）：列出缺的名稱，問使用者同意後才執行 `brew install <名稱>`。
-- **沒有 Homebrew**：給使用者 doctor 印出的安裝指令，請他們自己在終端機執行（要輸入密碼），你不要代為安裝。
-- **缺語音模型**：告訴使用者要下載約 1.5 GB，同意後才執行 `seatmate doctor --download-model`（要幾分鐘，在背景執行）。
-- **錄音程式無法準備**：請使用者執行 `xcode-select --install`。
+- **Missing tools** (ffmpeg, whisperkit-cli, opencc): name them, and run `brew install <name>` only after the user agrees.
+- **No Homebrew**: give the user the install command that doctor printed and ask them to run it in a terminal themselves (it asks for their password). Do not install it for them.
+- **No speech model**: say that it is a download of about 1.5 GB, and run `seatmate doctor --download-model` only after the user agrees (it takes a few minutes; run it in the background).
+- **The recorder cannot be prepared**: ask the user to run `xcode-select --install`.
 
-## 麥克風
+## Microphone
 
-- 使用者同意後，可以執行 `seatmate doctor --mic-test` 錄 3 秒測試麥克風。
-- 音量太低、錄到完全無聲，或開始錄音時說 `no audio is arriving`：多半是麥克風權限沒開。請使用者到「系統設定 → 隱私權與安全性 → 麥克風」，允許正在用的 App（Terminal、iTerm、Claude、VS Code 各要允許一次）。
-- 輸入裝置是 iPhone 時，請使用者到控制中心或「系統設定 → 聲音 → 輸入」切換。
+- With the user's consent, run `seatmate doctor --mic-test` to record 3 seconds as a test.
+- If the level is very low, the recording is completely silent, or starting a recording reports `no audio is arriving`, the usual cause is that microphone access is off. Ask the user to open System Settings → Privacy & Security → Microphone and allow the app they are using (Terminal, iTerm, Claude and VS Code each need it once).
+- If the input device is an iPhone, ask the user to switch it in Control Center or System Settings → Sound → Input.
 
-## 終端機指令
+## Terminal command
 
-問使用者要不要在任何終端機都能直接打 `seatmate`（例如 `seatmate stop`），同意才執行 `seatmate doctor --install-link`。
+Ask whether the user wants to type `seatmate` in any terminal (for example `seatmate stop`). Run `seatmate doctor --install-link` only if they agree.

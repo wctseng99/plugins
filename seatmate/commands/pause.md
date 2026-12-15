@@ -1,12 +1,12 @@
 ---
-description: 暫停錄音（已錄好的段落會繼續轉錄）
+description: Pause recording (finished segments keep transcribing)
 allowed-tools: Bash
 ---
 
-執行：
+Run:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/bin/seatmate" pause $ARGUMENTS
 ```
 
-接下來照 seatmate 技能的規則回覆使用者。
+Then reply to the user as the seatmate skill says.

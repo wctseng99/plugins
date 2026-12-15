@@ -32,17 +32,28 @@ class PluginLayoutTest(unittest.TestCase):
         text = skill.read_text(encoding="utf-8")
         self.assertIn('"${CLAUDE_SKILL_DIR}/../../bin/seatmate"', text)
         self.assertTrue(os.access(skill.parent / ".." / ".." / "bin" / "seatmate", os.X_OK))
-        for must in ("--accept-location", "open-captions", "seatmate status", "橘色", "同意", "記憶",
+        for must in ("--accept-location", "open-captions", "seatmate status", "orange", "consent", "memory",
                      "references/answering.md", "references/setup.md"):
             self.assertIn(must, text)
         self.assertLessEqual(len(text.splitlines()), 45, "SKILL.md should keep only the main flow")
         answering = (skill.parent / "references" / "answering.md").read_text(encoding="utf-8")
-        for must in ("live.md", "transcript.md", "summary.md", "專有名詞", "現在在講什麼"):
+        for must in ("live.md", "transcript.md", "summary.md", "misheard", "What is the speaker saying"):
             self.assertIn(must, answering)
         setup = (skill.parent / "references" / "setup.md").read_text(encoding="utf-8")
-        for must in ("seatmate doctor", "--download-model", "xcode-select --install", "麥克風權限",
+        for must in ("seatmate doctor", "--download-model", "xcode-select --install", "microphone access",
                      "--install-link", "brew install"):
             self.assertIn(must, setup)
+
+    def test_instructions_are_in_english(self):
+        """Only the skill's trigger phrases and the old transcript markers stay in Chinese."""
+        cjk = re.compile("[\u4e00-\u9fff]")
+        skill = PLUGIN / "skills" / "seatmate"
+        allowed = {skill / "SKILL.md": ("description:",), skill / "references" / "answering.md": ("Before 0.3.0",)}
+        files = [skill / "SKILL.md", *sorted((skill / "references").glob("*.md")), *sorted((PLUGIN / "commands").glob("*.md"))]
+        for path in files:
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if cjk.search(line):
+                    self.assertTrue(any(mark in line for mark in allowed.get(path, ())), f"{path.name}: {line[:60]}")
 
     def test_commands(self):
         for name in COMMANDS:
