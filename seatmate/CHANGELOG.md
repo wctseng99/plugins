@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 (2026-12-15)
+
+- When you pick the recordings folder in a folder picker, Claude now offers to save in a new `Seatmate` folder inside the folder you picked, instead of putting each recording's folder straight into it. A picker only offers folders that exist, so before this you could not choose a `Seatmate` folder that was not there yet. An empty folder, a folder already named `Seatmate` and a path you type are used as they are.
+
 ## 0.4.0 (2026-12-15)
 
 - **Recordings now go to one recordings folder**, `~/Seatmate` by default, instead of the folder Claude Code was opened in. Where you happen to open Claude no longer decides where a recording ends up, and a recording started in the desktop app without a project folder is no longer deleted together with that session.
