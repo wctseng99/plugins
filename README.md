@@ -6,7 +6,7 @@ Claude Code plugins by [wctseng99](https://github.com/wctseng99). Each plugin is
 
 | `name` | Plugin | Description |
 |:-------|:-------|:------------|
-| `meeting-notes` | [Meeting Notes](meeting-notes/) | Record meetings, seminars and talks on your Mac, see live captions, get a transcript and a summary, and ask Claude about what was said. Apple silicon only. |
+| `seatmate` | [Seatmate](seatmate/) | A companion for meetings, seminars, lectures and talks: while the speaker is still talking, ask Claude about what is being said. It records on your Mac, shows live captions, and writes a transcript and a summary. Apple silicon only. |
 
 ## Install
 

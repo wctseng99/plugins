@@ -1,0 +1,387 @@
+"""Command-line entry point: `seatmate <subcommand>`."""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import signal
+import sys
+import time
+from datetime import date, datetime
+from pathlib import Path
+from typing import Optional
+
+from seatmate import __version__
+from seatmate.event import (append_text, create_event, divider, read_meta, state_dir,
+                          sync_warnings, update_meta)
+from seatmate.lang import LANG_LABELS, LANG_MODES
+from seatmate.models import resolve_model
+from seatmate.notify import notify
+from seatmate.paths import get_active, load_config, set_active
+from seatmate.proc import is_alive, read_pid, spawn_detached, stop_pid
+from seatmate.recorder import default_input_device, input_args_from_env, recording_cmd
+
+CLI_PATH = Path(__file__).resolve().parent.parent / "bin" / "seatmate"
+STATUS_LABELS = {"recording": "recording", "paused": "paused", "stopped": "stopped", "failed": "failed to start"}
+STOP_LABELS = {"silence": "stopped automatically (silence)", "max": "stopped automatically (time limit)",
+               "crashed": "interrupted (the recorder exited)"}
+NO_AUDIO_SECONDS = 5.0
+
+
+# ---------- helpers ----------
+
+def _pid_file(event: Path, name: str) -> Path:
+    return state_dir(event) / f"{name}.pid"
+
+
+def _alive(event: Path, name: str) -> bool:
+    return is_alive(read_pid(_pid_file(event, name)))
+
+
+def _segment_counts(event: Path) -> tuple:
+    total = len(list((event / "audio").glob("seg_*.wav")))
+    done = len(list((state_dir(event) / "done").glob("*.done")))
+    return total, done
+
+
+def _clock(seconds: float) -> str:
+    s = int(max(0, seconds))
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def _tail(path: Path, n: int) -> list:
+    if not path.exists():
+        return []
+    return path.read_text(encoding="utf-8", errors="replace").splitlines()[-n:]
+
+
+def _start_recorder(event: Path, cfg: dict) -> Optional[int]:
+    """Start recorder + caffeinate. On failure mark the event failed and return None."""
+    sd = state_dir(event)
+    try:
+        cmd = recording_cmd(event / "audio", cfg["segment_seconds"])
+    except RuntimeError as e:
+        update_meta(event, status="failed")
+        print(f"Recording could not start: {e}")
+        return None
+    pid = spawn_detached(cmd, sd / "recorder.log", sd / "recorder.pid")
+    time.sleep(1.5)
+    if not is_alive(pid):
+        update_meta(event, status="failed")
+        print("Recording could not start:")
+        for line in _tail(sd / "recorder.log", 5):
+            print(f"  {line}")
+        print("Check microphone access: System Settings → Privacy & Security → Microphone.")
+        return None
+    deadline = time.monotonic() + NO_AUDIO_SECONDS
+    while not any((event / "audio").glob("seg_*.wav")) and is_alive(pid) and time.monotonic() < deadline:
+        time.sleep(0.25)
+    if not any((event / "audio").glob("seg_*.wav")):
+        stop_pid(sd / "recorder.pid")
+        update_meta(event, status="failed")
+        print("Recording could not start: the recorder is running but no audio is arriving.")
+        for line in _tail(sd / "recorder.log", 5):
+            print(f"  {line}")
+        print("Check microphone access: System Settings → Privacy & Security → Microphone.")
+        return None
+    spawn_detached(["caffeinate", "-i", "-w", str(pid)], sd / "caffeinate.log", sd / "caffeinate.pid")
+    return pid
+
+
+def _start_transcriber(event: Path) -> None:
+    sd = state_dir(event)
+    if _alive(event, "transcriber"):
+        return
+    spawn_detached([sys.executable, "-I", str(CLI_PATH), "_transcribe", str(event)],
+                   sd / "transcriber.log", sd / "transcriber.pid")
+
+
+def _stop_capture(event: Path) -> None:
+    stop_pid(_pid_file(event, "captions"), signal.SIGTERM, timeout=5)
+    stop_pid(_pid_file(event, "recorder"), signal.SIGINT)
+
+
+# ---------- subcommands ----------
+
+def cmd_start(args) -> int:
+    cfg = load_config()
+    latest = get_active()
+    if latest and _alive(latest, "recorder"):
+        print(f"A recording is already running: {latest}. Stop or pause it first.")
+        return 1
+    whisper = os.environ.get("SEATMATE_WHISPER") or "whisperkit-cli"
+    missing = [name for name in ("ffmpeg", whisper) if shutil.which(name) is None]
+    if missing:
+        print(f"Missing {', '.join(missing)}. Run seatmate doctor first.")
+        return 1
+    model, tokenizer = resolve_model(cfg, Path.home())
+    if model is None:
+        print("No speech model found. Run seatmate doctor first.")
+        return 1
+    device = "test input" if input_args_from_env() is not None else default_input_device()
+    if device is None:
+        print("No default input device found.")
+        return 1
+    cwd = Path.cwd()
+    warnings = sync_warnings(cwd, Path.home())
+    if warnings and not args.accept_location:
+        for w in warnings:
+            print(w)
+        print("To record here anyway, add --accept-location.")
+        return 3
+    lang = args.lang or cfg["default_lang"]
+    event = create_event(cwd, args.name, date.today())
+    update_meta(event, name=args.name, lang=lang, status="recording", stop_reason=None,
+                run_started_at=time.time(), device=device, model_path=str(model),
+                tokenizer_path=str(tokenizer))
+    set_active(event)
+    if _start_recorder(event, cfg) is None:
+        return 1
+    _start_transcriber(event)
+    notify("seatmate: recording started", f'{args.name} | To stop: tell Claude "stop recording" or run seatmate stop')
+    print(f"Recording started: {args.name}")
+    print(f"Folder: {event}")
+    print(f"Input device: {device}")
+    print(f"Language: {LANG_LABELS[lang]}")
+    print("While recording, the menu bar shows an orange microphone icon.")
+    print('To stop: tell Claude "stop recording", or run seatmate stop in a terminal.')
+    return 0
+
+
+def cmd_pause(args) -> int:
+    event = get_active()
+    if not event or not _alive(event, "recorder"):
+        print("No recording is running.")
+        return 1
+    update_meta(event, status="paused")  # before stopping, so the transcriber does not report a crash
+    _stop_capture(event)
+    total, done = _segment_counts(event)
+    print(f"Recording paused: {event}")
+    print(f"Segments still being transcribed: {total - done}.")
+    return 0
+
+
+def cmd_resume(args) -> int:
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 1
+    if _alive(event, "recorder"):
+        print(f"Already recording: {event}")
+        return 1
+    if args.lang:
+        update_meta(event, lang=args.lang)
+    append_text(event, divider(f"{datetime.now():%H:%M} recording resumed"))
+    update_meta(event, stop_reason=None, run_started_at=time.time())
+    if _start_recorder(event, load_config()) is None:
+        return 1
+    # Only now: a transcriber still draining the previous run must not see "recording" with no recorder.
+    update_meta(event, status="recording")
+    _start_transcriber(event)
+    meta = read_meta(event)
+    print(f"Recording resumed: {event}")
+    print(f"Language: {LANG_LABELS[meta.get('lang', 'auto')]}")
+    return 0
+
+
+def cmd_stop(args) -> int:
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 1
+    meta = read_meta(event)
+    if _alive(event, "recorder"):
+        update_meta(event, status="stopped", stop_reason=None)  # before stopping: not a crash
+        _stop_capture(event)
+    elif meta.get("status") in ("recording", "paused"):
+        update_meta(event, status="stopped")
+    total, done = _segment_counts(event)
+    if done < total and not _alive(event, "transcriber"):
+        print(f"Transcription was not running; restarting it for the remaining {total - done} segments.")
+        _start_transcriber(event)
+    deadline = time.monotonic() + args.wait
+    while _alive(event, "transcriber") and time.monotonic() < deadline:
+        time.sleep(0.3)
+    total, done = _segment_counts(event)
+    if _alive(event, "transcriber") or done < total:
+        print(f"Recording stopped. {total - done} segments are still being transcribed; transcript.md is updated when they finish.")
+    else:
+        print(f"Transcript finished: {event / 'transcript.md'}")
+    return 0
+
+
+def cmd_status(args) -> int:
+    if args.hook:
+        try:
+            from seatmate.hook import hook_message
+            message = hook_message(get_active(), time.time())
+        except Exception:  # a session-start hook must never fail or print a traceback
+            message = None
+        if message:
+            print(message)
+        return 0
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 0
+    meta = read_meta(event)
+    recording = _alive(event, "recorder")
+    status = meta.get("status", "")
+    if recording:
+        label = "recording"
+    elif status == "recording":
+        label = "interrupted (the recorder exited unexpectedly)"
+    elif status == "stopped" and meta.get("stop_reason") in STOP_LABELS:
+        label = STOP_LABELS[meta["stop_reason"]]
+    else:
+        label = STATUS_LABELS.get(status, status or "unknown")
+    total, done = _segment_counts(event)
+    print(f"Folder: {event}")
+    print(f"Status: {label}")
+    if recording and meta.get("run_started_at"):
+        print(f"Recorded this run: {_clock(time.time() - meta['run_started_at'])}")
+    print(f"Segments: {done} of {total} transcribed")
+    print(f"Language: {LANG_LABELS.get(meta.get('lang', 'auto'), meta.get('lang'))}")
+    print(f"Input device: {meta.get('device', 'unknown')}")
+    print(f"Captions: {'open' if _alive(event, 'captions') else 'closed'}")
+    if _alive(event, "transcriber"):
+        print("Transcription: running")
+    elif done < total:
+        print(f"Transcription: not running ({total - done} segments left; seatmate stop restarts it)")
+    else:
+        print("Transcription: finished")
+    errors = _tail(state_dir(event) / "errors.log", 3)
+    if errors:
+        print("Recent errors:")
+        for line in errors:
+            print(f"  {line}")
+    return 0
+
+
+def cmd_lang(args) -> int:
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 1
+    update_meta(event, lang=args.mode)
+    print(f"Later segments use {LANG_LABELS[args.mode]}. Reopen the captions to apply it there.")
+    return 0
+
+
+def cmd_captions(args) -> int:
+    from seatmate.captions import run_captions
+    event = get_active()
+    if not event:
+        print("No recordings yet. Start a recording first.")
+        return 1
+    return run_captions(event)
+
+
+def cmd_open_captions(args) -> int:
+    import subprocess
+    from seatmate.captions import open_captions_script
+    r = subprocess.run(["osascript", "-e", open_captions_script(str(CLI_PATH))],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        print(f"Could not open a Terminal window: {r.stderr.strip()}")
+        return 1
+    print("Live captions opened in a new Terminal window.")
+    return 0
+
+
+def cmd_doctor(args) -> int:
+    import platform
+    import subprocess
+    from seatmate import doctor
+    from seatmate.models import own_model_dir
+    cfg = load_config()
+    if args.download_model:
+        rc = doctor.download_model(own_model_dir())
+        if rc != 0:
+            print("Model download failed.")
+            return 1
+        cfg = load_config()
+    device = default_input_device()
+    try:
+        memsize = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout)
+    except ValueError:
+        memsize = 0
+    checks = [doctor.check_arch(platform.machine()), doctor.check_brew(), *doctor.check_tools(),
+              doctor.check_recorder(), doctor.check_model(cfg, Path.home()), doctor.check_device(device)]
+    if memsize:
+        checks.append(doctor.check_memory(memsize))
+    if args.mic_test and device:
+        checks.append(doctor.mic_level_check(device))
+    if args.install_link:
+        prefix = subprocess.run(["brew", "--prefix"], capture_output=True, text=True).stdout.strip()
+        try:
+            link = doctor.install_link(CLI_PATH, Path(prefix) / "bin")
+            checks.append(doctor.Check("link", True, False, f"seatmate command installed: {link}", ""))
+        except (FileExistsError, OSError) as e:
+            checks.append(doctor.Check("link", False, False, f"Could not install the seatmate command: {e}", ""))
+    for c in checks:
+        print(f"{'✓' if c.ok else '✗'} {c.message}")
+        if not c.ok and c.fix:
+            print(f"  → {c.fix}")
+    return 1 if any(c.required and not c.ok for c in checks) else 0
+
+
+def cmd_transcribe(args) -> int:
+    from seatmate.transcriber import run
+    run(Path(args.event), load_config())
+    return 0
+
+
+# ---------- parser ----------
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="seatmate", description="Record a meeting, lecture or talk, show live captions and write a transcript to discuss with Claude")
+    parser.add_argument("--version", action="version", version=f"seatmate {__version__}")
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
+
+    p = sub.add_parser("start", help="start recording")
+    p.add_argument("name", help="event name")
+    p.add_argument("--lang", choices=LANG_MODES, help="language: auto (detect), en or zh")
+    p.add_argument("--accept-location", action="store_true", help="record even inside a cloud-synced or git folder")
+    p.set_defaults(func=cmd_start)
+
+    sub.add_parser("pause", help="pause recording").set_defaults(func=cmd_pause)
+
+    p = sub.add_parser("resume", help="resume recording (continues the latest event)")
+    p.add_argument("--lang", choices=LANG_MODES)
+    p.set_defaults(func=cmd_resume)
+
+    p = sub.add_parser("stop", help="stop recording")
+    p.add_argument("--wait", type=float, default=90, help="seconds to wait for transcription to finish (default 90)")
+    p.set_defaults(func=cmd_stop)
+
+    p = sub.add_parser("status", help="show the current state")
+    p.add_argument("--hook", action="store_true", help=argparse.SUPPRESS)
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("lang", help="switch the language mode")
+    p.add_argument("mode", choices=LANG_MODES)
+    p.set_defaults(func=cmd_lang)
+
+    p = sub.add_parser("doctor", help="check your setup (run this first)")
+    p.add_argument("--mic-test", action="store_true", help="record 3 seconds to test the microphone")
+    p.add_argument("--download-model", action="store_true", help="download the speech model (about 1.5 GB)")
+    p.add_argument("--install-link", action="store_true", help="install the seatmate command in Homebrew's bin")
+    p.set_defaults(func=cmd_doctor)
+
+    sub.add_parser("captions", help="show live captions in this terminal").set_defaults(func=cmd_captions)
+    sub.add_parser("open-captions", help="open a new Terminal window with live captions").set_defaults(func=cmd_open_captions)
+
+    p = sub.add_parser("_transcribe")
+    p.add_argument("event")
+    p.set_defaults(func=cmd_transcribe)
+    return parser
+
+
+def main(argv: Optional[list] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 0
+    return args.func(args)

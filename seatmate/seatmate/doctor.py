@@ -1,0 +1,151 @@
+"""Environment checks for first use, model download, and the optional `seatmate` link."""
+from __future__ import annotations
+
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from collections import namedtuple
+from pathlib import Path
+from typing import Callable, Optional
+
+from seatmate.models import resolve_model
+from seatmate.paths import save_config
+from seatmate.recorder import build_recorder, recorder_bin_dir, swift_recorder_cmd
+from seatmate.transcriber import mean_volume_db
+
+Check = namedtuple("Check", "key ok required message fix")
+
+BREW_INSTALL = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
+TOOLS = ("ffmpeg", "whisperkit-cli", "opencc")
+
+
+def check_arch(machine: str) -> Check:
+    if machine == "arm64":
+        return Check("arch", True, True, "Apple silicon (arm64)", "")
+    return Check("arch", False, True, f"This Mac is not Apple silicon ({machine}); seatmate cannot run on it.", "")
+
+
+def check_brew(which=shutil.which) -> Check:
+    if which("brew"):
+        return Check("brew", True, True, "Homebrew is installed", "")
+    return Check("brew", False, True, "Homebrew not found",
+                 f"Run this yourself in a terminal (it asks for your password): {BREW_INSTALL}")
+
+
+def check_tools(which=shutil.which) -> list:
+    checks = []
+    for name in TOOLS:
+        if which(name):
+            checks.append(Check(name, True, True, f"{name} is installed", ""))
+        else:
+            checks.append(Check(name, False, True, f"{name} is missing", f"brew install {name}"))
+    return checks
+
+
+def check_recorder(build: Optional[Callable[[], Path]] = None) -> Check:
+    build = build or (lambda: build_recorder(recorder_bin_dir()))
+    try:
+        build()
+    except (RuntimeError, OSError) as e:
+        return Check("recorder", False, True, f"Could not prepare the recorder: {e}", "xcode-select --install")
+    return Check("recorder", True, True, "Recorder is ready", "")
+
+
+def check_model(cfg: dict, home: Path) -> Check:
+    model, _ = resolve_model(cfg, home)
+    if model is not None:
+        return Check("model", True, True, f"Speech model: {model}", "")
+    return Check("model", False, True, "No speech model found (Whisper large-v3 turbo, about 1.5 GB)",
+                 "seatmate doctor --download-model (downloads about 1.5 GB)")
+
+
+def check_device(name: Optional[str]) -> Check:
+    if not name:
+        return Check("device", False, True, "No default input device found",
+                     "Choose a microphone in System Settings → Sound → Input")
+    message = f"Input device: {name}"
+    if "iPhone" in name:
+        message += " (this is an iPhone microphone; if that is not what you want, switch in Control Center or System Settings → Sound → Input)"
+    return Check("device", True, True, message, "")
+
+
+def _record_sample(seconds: int) -> Path:
+    out = Path(tempfile.mkdtemp(prefix="seatmate-mic-"))
+    p = subprocess.Popen(swift_recorder_cmd(build_recorder(recorder_bin_dir()), out, 3600),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(seconds)
+    p.send_signal(signal.SIGINT)
+    p.wait(timeout=10)
+    files = sorted(out.glob("seg_*.wav"))
+    return files[0] if files else out / "missing.wav"
+
+
+def mic_level_check(device: str, seconds: int = 3,
+                    record: Optional[Callable[[int], Path]] = None) -> Check:
+    wav = (record or _record_sample)(seconds)
+    db = mean_volume_db(wav)
+    if wav.parent.name.startswith("seatmate-mic-"):
+        shutil.rmtree(wav.parent, ignore_errors=True)
+    if db > -60:
+        return Check("mic", True, True, f"Microphone ({device}) is picking up sound (mean {db:.1f} dB)", "")
+    return Check("mic", False, True,
+                 f"Microphone ({device}) is picking up almost no sound (mean {db:.1f} dB). Microphone access may be off, or the wrong microphone is selected.",
+                 "System Settings → Privacy & Security → Microphone: allow the app you are using (Terminal, Claude and so on)")
+
+
+def check_memory(total_bytes: int) -> Check:
+    gb = total_bytes / 2**30
+    if gb <= 8:
+        return Check("memory", True, False,
+                     f"Memory {gb:.0f} GB: transcription and live captions run two large models at once, which may be slow; "
+                     "you can switch to a smaller model (see the README)", "")
+    return Check("memory", True, False, f"Memory {gb:.0f} GB", "")
+
+
+def _find_model_folder(dest: Path, model: str) -> Optional[Path]:
+    for p in dest.rglob(f"openai_whisper-{model}"):
+        if p.is_dir():
+            return p
+    return None
+
+
+def download_model(dest: Path, model: str = "large-v3-v20240930") -> int:
+    dest.mkdir(parents=True, exist_ok=True)
+    wav = dest / "silence.wav"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                    "-i", "anullsrc=r=16000:cl=mono", "-t", "1", str(wav)], check=True)
+    exe = os.environ.get("SEATMATE_WHISPER") or "whisperkit-cli"
+    try:
+        r = subprocess.run([exe, "transcribe", "--model", model, "--model-prefix", "openai",
+                            "--download-model-path", str(dest), "--download-tokenizer-path", str(dest),
+                            "--audio-path", str(wav)])
+    finally:
+        wav.unlink(missing_ok=True)
+    if r.returncode != 0:
+        return r.returncode
+    folder = _find_model_folder(dest, model)
+    if folder is None:
+        print(f"Download finished, but no openai_whisper-{model} folder was found in {dest}.")
+        return 1
+    save_config({"model_path": str(folder), "tokenizer_path": str(dest)})
+    return 0
+
+
+def install_link(bin_path: Path, brew_bin: Path) -> Path:
+    link = brew_bin / "seatmate"
+    if link.is_symlink():
+        current = os.readlink(link)
+        if current == str(bin_path):
+            return link
+        # Our own link from an older plugin version (the plugin cache is versioned) or a dangling one.
+        if "seatmate" in current or not link.exists():
+            link.unlink()
+        else:
+            raise FileExistsError(f"{link} already exists and does not point to seatmate")
+    elif link.exists():
+        raise FileExistsError(f"{link} already exists and does not point to seatmate")
+    os.symlink(bin_path, link)
+    return link

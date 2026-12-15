@@ -1,0 +1,26 @@
+name: seatmate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "seatmate/**"
+      - ".github/workflows/seatmate.yml"
+  pull_request:
+    paths:
+      - "seatmate/**"
+      - ".github/workflows/seatmate.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    # Apple silicon: the plugin needs macOS tools (swiftc, caffeinate, osacompile).
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg and OpenCC
+        run: brew install ffmpeg opencc
+      - name: Run the tests (fake whisperkit, no microphone)
+        working-directory: seatmate
+        run: /usr/bin/python3 -m unittest discover -s tests -t . -v

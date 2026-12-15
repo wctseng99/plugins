@@ -1,0 +1,22 @@
+{
+  "name": "seatmate",
+  "version": "0.3.0",
+  "description": "坐在你旁邊一起聽的夥伴：會議、研討會、上課或演講進行中，就能和 Claude 即時討論正在講的內容。在 Mac 上錄音、顯示即時字幕、產生逐字稿與摘要（Apple 晶片 Mac）",
+  "author": {
+    "name": "wctseng99"
+  },
+  "homepage": "https://github.com/wctseng99/plugins/tree/main/seatmate",
+  "repository": "https://github.com/wctseng99/plugins",
+  "license": "MIT",
+  "keywords": [
+    "meeting",
+    "transcription",
+    "live-captions",
+    "whisper",
+    "whisperkit",
+    "macos",
+    "seminar",
+    "lecture",
+    "companion"
+  ]
+}

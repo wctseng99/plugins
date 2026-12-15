@@ -8,9 +8,9 @@
   },
   "plugins": [
     {
-      "name": "meeting-notes",
-      "description": "會議與研討會的錄音、即時字幕、逐字稿與摘要，並讓 Claude 根據逐字稿回答問題（Apple 晶片 Mac）",
-      "source": "./meeting-notes",
+      "name": "seatmate",
+      "description": "坐在你旁邊一起聽的夥伴：會議、研討會、上課或演講進行中，就能和 Claude 即時討論正在講的內容。在 Mac 上錄音、顯示即時字幕、產生逐字稿與摘要（Apple 晶片 Mac）",
+      "source": "./seatmate",
       "author": {
         "name": "wctseng99"
       }
