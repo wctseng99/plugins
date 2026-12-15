@@ -15,7 +15,7 @@ In Claude Code:
 /plugin install meeting-notes@plugins
 ```
 
-The repository is private for now: you need collaborator access and `gh auth login` in your terminal first. See the [marketplace README](../README.md#install) for auto-update.
+See the [marketplace README](../README.md#install) for updates and auto-update.
 
 Upgrading from `meeting-scribe` (0.1.x)? Follow the 0.2.0 steps in the [changelog](CHANGELOG.md). Your settings move over automatically and your recordings stay where they are.
 

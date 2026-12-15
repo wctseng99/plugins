@@ -17,8 +17,6 @@ In Claude Code:
 /plugin install <name>@plugins
 ```
 
-This repository is private for now, so you need to be a collaborator and signed in to GitHub in your terminal (`gh auth login`).
-
 To update a plugin later:
 
 ```bash
