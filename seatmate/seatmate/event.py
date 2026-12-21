@@ -85,6 +85,13 @@ def _under(path: Path, root: Path) -> bool:
         return False
 
 
+def cloud_synced(path: Path, home: Path) -> bool:
+    """True when `path` is in iCloud Drive or in another cloud-synced folder."""
+    p = path.resolve()
+    h = home.resolve()
+    return _under(p, h / "Library" / "Mobile Documents") or _under(p, h / "Library" / "CloudStorage")
+
+
 def sync_warnings(path: Path, home: Path) -> list:
     """Warnings when audio saved under `path` may be uploaded or committed."""
     p = path.resolve()

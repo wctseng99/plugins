@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.helpers import PLUGIN, REPO
 
-COMMANDS = ("start", "pause", "resume", "stop", "status", "captions", "summary")
+COMMANDS = ("start", "pause", "resume", "stop", "status", "captions", "summary", "export")
 
 
 def frontmatter(path: Path) -> dict:
@@ -27,20 +27,27 @@ class PluginLayoutTest(unittest.TestCase):
         skill = PLUGIN / "skills" / "seatmate" / "SKILL.md"
         fm = frontmatter(skill)
         self.assertEqual(fm["name"], "seatmate")
-        for trigger in ("開始錄音", "結束錄音", "即時字幕", "現在在講什麼", "record", "live captions"):
+        for trigger in ("開始錄音", "結束錄音", "即時字幕", "現在在講什麼", "record", "live captions",
+                        "export the recording", "匯出錄音"):
             self.assertIn(trigger, fm["description"])
         text = skill.read_text(encoding="utf-8")
         self.assertIn('"${CLAUDE_SKILL_DIR}/../../bin/seatmate"', text)
         self.assertTrue(os.access(skill.parent / ".." / ".." / "bin" / "seatmate", os.X_OK))
         for must in ("--accept-location", "open-captions", "seatmate status", "orange", "consent", "memory",
                      "references/answering.md", "references/setup.md", "seatmate folder", "Not chosen yet",
-                     "--here", "seatmate reveal"):
+                     "--here", "seatmate reveal", "references/exporting.md", "seatmate export-folder"):
             self.assertIn(must, text)
         self.assertLessEqual(len(text.splitlines()), 45, "SKILL.md should keep only the main flow")
         answering = (skill.parent / "references" / "answering.md").read_text(encoding="utf-8")
         for must in ("live.md", "transcript.md", "summary.md", "misheard", "What is the speaker saying",
                      "seatmate live --minutes", "seatmate transcript --minutes", "seatmate summary --write"):
             self.assertIn(must, answering)
+        exporting = (skill.parent / "references" / "exporting.md").read_text(encoding="utf-8")
+        for must in ("seatmate status", "Transcription: finished", "seatmate export-folder", "not set", "{year}",
+                     "cloud-synced", "seatmate transcript", "never reword a sentence", "let them change it",
+                     "seatmate export --fixes <<'SEATMATE_FIXES'", "wrong => right", "--summary", "only on a yes",
+                     "Not found, so not corrected", "case-sensitive", "Do not guess", "`<name>_2`", "--to"):
+            self.assertIn(must, exporting)
         setup = (skill.parent / "references" / "setup.md").read_text(encoding="utf-8")
         for must in ("seatmate doctor", "--download-model", "xcode-select --install", "microphone access",
                      "--install-link", "brew install", "Where should recordings and transcripts be saved?",
@@ -74,6 +81,9 @@ class PluginLayoutTest(unittest.TestCase):
             self.assertIn("seatmate", text)
         self.assertIn("argument-hint", frontmatter(PLUGIN / "commands" / "start.md"))
         self.assertIn("argument-hint", frontmatter(PLUGIN / "commands" / "resume.md"))
+        export = (PLUGIN / "commands" / "export.md").read_text(encoding="utf-8")
+        for must in ("references/exporting.md", "--fixes", "$ARGUMENTS"):
+            self.assertIn(must, export)
 
     def test_session_start_hook(self):
         hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
@@ -83,11 +93,14 @@ class PluginLayoutTest(unittest.TestCase):
 
     def test_readme_sections(self):
         text = (PLUGIN / "README.md").read_text(encoding="utf-8")
-        for heading in ("Install", "Get started", "Usage", "How it works", "Languages", "Files",
+        for heading in ("Install", "Get started", "Usage", "How it works", "Languages", "Files", "Export",
                         "Privacy and safety", "Troubleshooting", "Uninstall", "License"):
             self.assertRegex(text, rf"(?m)^## .*{heading}")
         self.assertIn("/plugin install seatmate@plugins", text)
         self.assertIn("~/Seatmate", text)
+        for must in ("/seatmate:export", "seatmate export-folder", "export_transcript_name", "export_extra_folders",
+                     "export_summary_name", "export_audio_kbps", "{year}"):
+            self.assertIn(must, text)
 
     def test_versions_match(self):
         from seatmate import __version__

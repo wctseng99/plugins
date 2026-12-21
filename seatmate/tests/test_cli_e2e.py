@@ -37,8 +37,8 @@ class CliEndToEndTest(unittest.TestCase):
         self._tmp.cleanup()
         self._home.__exit__(None, None, None)
 
-    def cli(self, *args, cwd=None, env=None):
-        return subprocess.run([CLI_BIN, *args], cwd=cwd or self.cwd, env=env or self.env,
+    def cli(self, *args, cwd=None, env=None, stdin=None):
+        return subprocess.run([CLI_BIN, *args], cwd=cwd or self.cwd, env=env or self.env, input=stdin,
                               capture_output=True, text=True, timeout=120)
 
     def event(self):
@@ -71,6 +71,32 @@ class CliEndToEndTest(unittest.TestCase):
         self.assertIn("Status: stopped", self.cli("status").stdout)
         for pid in pids:
             self.assertFalse(is_alive(pid), pid)
+
+    def test_export_after_stop(self):
+        shared = self.tmp / "shared"
+        shared.mkdir()
+        self.assertEqual(self.cli("start", "週會").returncode, 0)
+        time.sleep(5)
+        r = self.cli("export", "--to", str(shared))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Recording is still running", r.stdout)
+        self.assertEqual(self.cli("stop", "--wait", "30").returncode, 0)
+        r = self.cli("export", "--to", str(shared), "--fixes", stdin="FAKE => REAL\n")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        folder = shared / self.event().name
+        self.assertIn(f"Exported: {folder}", r.stdout)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), [f"{folder.name}.m4a", "transcript.txt"])
+        text = (folder / "transcript.txt").read_text(encoding="utf-8")
+        blocks = self.blocks()
+        self.assertEqual(re.findall(r"(?m)^\[\d\d:\d\d:\d\d\] \((\d\d:\d\d:\d\d)\)$", text), blocks)
+        self.assertIn(f"Corrected terms: FAKE → REAL ({len(blocks)})", text)
+        self.assertNotIn("FAKE lang", text)
+        self.assertEqual(text.count("REAL lang=auto"), len(blocks))
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "default=nw=1:nk=1", str(folder / f"{folder.name}.m4a")],
+                               capture_output=True, text=True, check=True)
+        self.assertGreater(float(probe.stdout), 2 * (len(blocks) - 1))
+        self.assertIn("FAKE", (self.event() / "transcript.md").read_text(encoding="utf-8"))
 
     def test_second_start_refused(self):
         self.assertEqual(self.cli("start", "一").returncode, 0)

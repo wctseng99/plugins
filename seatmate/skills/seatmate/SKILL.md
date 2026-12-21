@@ -1,6 +1,6 @@
 ---
 name: seatmate
-description: A companion for meetings, seminars, lectures and talks. Discuss what is being said with the user while the event is still going on. Records on an Apple silicon Mac, shows live captions, keeps a transcript and answers from it. Use when the user says start recording, record this talk, pause recording, resume recording, stop recording, live captions, open captions, what is the speaker saying, key points so far, help me write a question, summarize the talk, or the same in Chinese such as 「開始錄音」「暫停錄音」「繼續錄音」「結束錄音」「即時字幕」「打開字幕」「現在在講什麼」「剛剛的重點」「幫我想問題」「整理摘要」「研討會摘要」.
+description: A companion for meetings, seminars, lectures and talks. Discuss what is being said with the user while the event is still going on. Records on an Apple silicon Mac, shows live captions, keeps a transcript and answers from it. Use when the user says start recording, record this talk, pause recording, resume recording, stop recording, live captions, open captions, what is the speaker saying, key points so far, help me write a question, summarize the talk, or the same in Chinese such as 「開始錄音」「暫停錄音」「繼續錄音」「結束錄音」「即時字幕」「打開字幕」「現在在講什麼」「剛剛的重點」「幫我想問題」「整理摘要」「研討會摘要」. Also exports a finished recording as one audio file and a tidy transcript, for example to a team's shared folder: use when the user says export the recording, save it to the shared folder, or 「匯出錄音」「匯出逐字稿」「上傳到雲端硬碟」.
 ---
 
 # seatmate: listen along and discuss live
@@ -25,10 +25,11 @@ The command prints English. Reply in the user's language. On first use, or when 
 ## Pause, resume, stop, switch language
 
 - Pause with `seatmate pause`. Resume with `seatmate resume` (`--lang` is optional), then reopen captions as in step 5.
-- Stop with `seatmate stop`. If segments are still being transcribed, say that `transcript.md` updates by itself when they finish. Then ask whether the user wants a summary.
+- Stop with `seatmate stop`. If segments are still being transcribed, say that `transcript.md` updates by itself when they finish. Then ask whether the user wants a summary and, when `seatmate export-folder` shows a folder, whether to export.
 - Switch language with `seatmate lang <auto|en|zh>`: later segments use it at once; captions use it after they are reopened.
 - When asked about the recording's state or how long it has run, always run `seatmate status`. Never guess.
 - When the user asks where the files are or wants to open them, run `seatmate reveal`: it shows the latest recording in Finder.
+- When the user wants to export, upload, share or file a finished recording, follow [references/exporting.md](references/exporting.md).
 
 ## Answer questions
 

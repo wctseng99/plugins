@@ -8,7 +8,7 @@ To make that possible, it records the room on your Mac, shows live captions, and
 
 *Illustration with made-up content.*
 
-Everything runs on your Mac. Audio is transcribed with Whisper large-v3 turbo through [WhisperKit](https://github.com/argmaxinc/WhisperKit) and never uploaded. English stays English, Chinese stays Chinese (converted to Traditional Chinese with Taiwan wording), and English terms inside Chinese speech are kept.
+Everything runs on your Mac. Audio is transcribed with Whisper large-v3 turbo through [WhisperKit](https://github.com/argmaxinc/WhisperKit) and nothing is uploaded unless you [export](#export) a recording to a synced folder. English stays English, Chinese stays Chinese (converted to Traditional Chinese with Taiwan wording), and English terms inside Chinese speech are kept.
 
 Requires an Apple-silicon Mac.
 
@@ -41,6 +41,7 @@ The setup needs `ffmpeg`, `whisperkit-cli` and `opencc` (from Homebrew), the Xco
 | how is the recording going? | `/seatmate:status` | State, time recorded, transcription progress |
 | open captions | `/seatmate:captions` | Reopen live captions |
 | summarize | `/seatmate:summary` | Write `summary.md` |
+| export the recording | `/seatmate:export` | One audio file and a tidy transcript in your export folder |
 | what is the speaker saying? key points? a question for the speaker? | | Claude reads the transcript and answers |
 
 ## How it works
@@ -83,13 +84,38 @@ Each recording gets its own folder inside your recordings folder, which is `~/Se
 ```
 
 - `seatmate folder` shows the recordings folder, `seatmate folder <path>` changes it for new recordings, and `seatmate reveal` shows the latest recording in Finder. Or ask Claude.
+- To keep or share a recording as one audio file and a tidy transcript, see [Export](#export).
 - `~/Seatmate` is outside Desktop and Documents, which iCloud may sync. If the folder you choose is synced to iCloud, Dropbox and so on, or is inside a git repository, you are warned when you choose it.
 - Settings (`config.json`) and the recorder live in `~/Library/Application Support/seatmate/`.
+
+## Export
+
+When a recording is finished, say **"export the recording"** to save it as a small folder for keeping or sharing, for example in your team's meeting folder on a shared drive:
+
+```
+2026-01-15_weekly-seminar/
+  2026-01-15_weekly-seminar.m4a   all segments in one file, volume evened out (about 15 MB per hour)
+  transcript.txt                  the transcript, arranged for reading
+```
+
+- **The transcript** gets a header that says what the file is, each section starts with its position in the audio file, and sentences that the two-minute segments cut in half are joined again.
+- **Misheard names and terms**: Claude lists them and you confirm before anything is replaced. Only those terms change, never the sentences, and the file lists what was corrected. `transcript.md` in the recording's own folder keeps the original words.
+- **Where it goes**: `seatmate export-folder <path>` chooses the export folder. `{year}` in the path stands for the year of each event, for example `…/Meetings/{year}`. Exporting again updates the same folder; a folder of the same name that holds another recording is never overwritten.
+- **The summary** is included only when you ask for it.
+
+Settings in `config.json`:
+
+| Setting | Default | What it does |
+|:--------|:--------|:-------------|
+| `export_transcript_name` | `transcript.txt` | File name of the exported transcript |
+| `export_summary_name` | `summary.md` | File name of the summary, when it is included |
+| `export_extra_folders` | `[]` | Empty folders to create in each export, for example `["photos"]` |
+| `export_audio_kbps` | `32` | Bitrate of the audio file; 48 is the most a 16 kHz recording uses |
 
 ## Privacy and safety
 
 - Get the speaker's consent before recording.
-- Audio stays on your Mac. When you ask Claude a question, the transcript text it reads is sent to Claude, like any other conversation.
+- Audio stays on your Mac unless you export a recording to a cloud-synced folder; nothing is exported unless you ask. When you ask Claude a question, the transcript text it reads is sent to Claude, like any other conversation.
 - Closing Claude Code does **not** stop a recording, so a talk is never cut off halfway. The orange microphone indicator stays in the macOS menu bar while recording, and recording stops by itself, with a notification, after 20 minutes of silence or 4 hours. To stop it yourself, say "stop recording" in any session or run `seatmate stop` in a terminal.
 - Your Mac won't idle-sleep while recording, but closing the lid still puts it to sleep and stops the recording.
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 (2026-12-21)
+
+- **Export a finished recording** as a small folder for keeping or sharing, for example in a team's meeting folder on a shared drive. Say "export the recording", or use `/seatmate:export` or `seatmate export`. The folder gets:
+  - one audio file, `<folder name>.m4a`: all segments joined and the volume evened out, about 15 MB per hour instead of 115 MB of WAV segments;
+  - the transcript arranged for reading: a header that says what the file is, each section under its position in the audio file (with the clock time next to it), and sentences that the two-minute segments cut in half joined again.
+- Misheard names and terms can be corrected in the exported transcript. Claude lists them, you confirm, and only those terms are replaced: sentences are never reworded, the exported transcript lists what was corrected, and `transcript.md` keeps the words as they were recognized.
+- `seatmate export-folder <path>` chooses where exports go. `{year}` in the path stands for the year of each event, so `…/Meetings/{year}` files each recording under its year. The folder before `{year}` must exist, so a drive that is not connected never gets a stray local copy.
+- Exporting again updates the same folder and leaves other files in it alone. A folder of the same name that already holds another recording is not overwritten: the export goes to `<name>_2`.
+- The summary is copied only when you ask (`--summary`). The file names, extra empty folders (for photos, say) and the audio bitrate are settings in `config.json`: `export_transcript_name`, `export_summary_name`, `export_extra_folders`, `export_audio_kbps`.
+- `seatmate status` shows where the latest recording was exported to.
+- The recording's own folder is not changed by an export. Nothing is exported unless you ask, and exporting to a cloud-synced folder uploads the audio and the transcript: `seatmate export-folder` says so when you choose one.
+
 ## 0.4.1 (2026-12-15)
 
 - When you pick the recordings folder in a folder picker, Claude now offers to save in a new `Seatmate` folder inside the folder you picked, instead of putting each recording's folder straight into it. A picker only offers folders that exist, so before this you could not choose a `Seatmate` folder that was not there yet. An empty folder, a folder already named `Seatmate` and a path you type are used as they are.

@@ -23,6 +23,8 @@ class PathsTest(unittest.TestCase):
             "model_path": None, "tokenizer_path": None, "default_lang": "auto",
             "segment_seconds": 120, "silence_db": -50.0, "silence_minutes": 20,
             "max_hours": 4, "poll_seconds": 10, "recordings_dir": None,
+            "export_dir": None, "export_transcript_name": "transcript.txt", "export_summary_name": "summary.md",
+            "export_extra_folders": [], "export_audio_kbps": 32,
         })
 
     def test_recordings_folder_defaults_to_seatmate_in_home(self):
@@ -61,7 +63,7 @@ class CliVersionTest(unittest.TestCase):
     def test_cli_version(self):
         r = subprocess.run([CLI_BIN, "--version"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.strip(), "seatmate 0.4.1")
+        self.assertEqual(r.stdout.strip(), "seatmate 0.5.0")
 
     def test_cli_version_via_symlink(self):
         with tempfile.TemporaryDirectory() as d:
@@ -69,7 +71,7 @@ class CliVersionTest(unittest.TestCase):
             os.symlink(CLI_BIN, link)
             r = subprocess.run([str(link), "--version"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), "seatmate 0.4.1")
+            self.assertEqual(r.stdout.strip(), "seatmate 0.5.0")
 
 
 if __name__ == "__main__":
