@@ -1,5 +1,5 @@
 {
-  "description": "Tell a new session about a recording that is running, paused or interrupted.",
+  "description": "Tell a new session about a recording that is running, paused or interrupted, and keep an installed seatmate terminal command on the plugin's current version.",
   "hooks": {
     "SessionStart": [
       {

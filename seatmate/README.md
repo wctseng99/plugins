@@ -64,7 +64,7 @@ flowchart LR
 - **Background transcriber**: transcribes each finished segment into `transcript.md`.
 - **Live captions**: a separate streaming transcriber shown in a terminal; confirmed sentences go to `live.md`.
 - **Speakers** (when you ask): the finished segments are joined, the voices in them are told apart, and the speakers are put on the transcript when it is read or exported.
-- **Hook**: when you open a new Claude Code session, Claude is told if a recording is running, was paused or interrupted, or still has segments to transcribe.
+- **Hook**: when you open a new Claude Code session, Claude is told if a recording is running, was paused or interrupted, or still has segments to transcribe. If you installed the `seatmate` terminal command, it is also moved to the plugin's current version after an update.
 
 ## Languages
 

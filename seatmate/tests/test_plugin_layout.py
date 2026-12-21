@@ -60,7 +60,8 @@ class PluginLayoutTest(unittest.TestCase):
         self.assertIn("speakers.md", exporting)
         setup = (skill.parent / "references" / "setup.md").read_text(encoding="utf-8")
         for must in ("seatmate doctor", "--download-model", "xcode-select --install", "microphone access",
-                     "--install-link", "brew install", "Where should recordings and transcripts be saved?",
+                     "--install-link", "moves to the new version by itself", "brew install",
+                     "Where should recordings and transcripts be saved?",
                      "`/Users/<name>/Seatmate` (default): Stored on this Mac and outside iCloud sync.",
                      "Custom folder: Save to a folder you specify.", "full path", "seatmate folder --default", 'seatmate folder "<path>"',
                      "--accept-location", "do not hold the recording up",

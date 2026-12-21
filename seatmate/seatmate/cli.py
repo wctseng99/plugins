@@ -229,6 +229,11 @@ def cmd_status(args) -> int:
             message = hook_message(get_active(), time.time())
         except Exception:  # a session-start hook must never fail or print a traceback
             message = None
+        try:  # after a plugin update, the terminal command follows this version
+            from seatmate import doctor
+            doctor.refresh_link(CLI_PATH, doctor.link_folders())
+        except Exception:
+            pass
         if message:
             print(message)
         return 0
