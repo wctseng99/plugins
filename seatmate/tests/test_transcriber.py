@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -13,8 +14,8 @@ from unittest import mock
 from seatmate.event import create_event, read_meta, state_dir, update_meta
 from seatmate.proc import is_alive, spawn_detached, stop_pid
 from seatmate.transcriber import (EMPTY_TEXT, FAILED_TEXT, SilenceTracker, clean_text,
-                                parse_mean_volume, pending_segments, run, segment_clock,
-                                silence_limit)
+                                parse_mean_volume, pending_segments, read_report, run, segment_clock,
+                                silence_limit, timings_file, whisper_cmd)
 from tests.helpers import FIXTURES, make_wav
 
 HAS_OPENCC = shutil.which("opencc") is not None
@@ -56,6 +57,24 @@ class PureFunctionsTest(unittest.TestCase):
     @unittest.skipUnless(HAS_OPENCC, "opencc not installed")
     def test_clean_text_traditional(self):
         self.assertEqual(clean_text("这个软件"), "這個軟體")
+
+    def test_a_report_is_asked_for_only_with_a_folder_for_it(self):
+        plain = whisper_cmd(Path("a.wav"), "m", "t", "auto")
+        self.assertNotIn("--report", plain)
+        self.assertEqual(whisper_cmd(Path("a.wav"), "m", "t", "auto", Path("/r")), plain + ["--report", "--report-path", "/r"])
+
+    def test_read_report_gives_phrases_with_their_times(self):
+        with tempfile.TemporaryDirectory() as d:
+            report = {"segments": [{"start": 0, "end": 2.004, "text": "<|0.00|> Hello there.<|2.00|>"},
+                                   {"start": 2.004, "end": 2.5, "text": "<|2.00|><|2.50|>"},
+                                   {"start": 2.5, "end": 4, "text": "謝謝"}]}
+            (Path(d) / "seg.norm.json").write_text(json.dumps(report), encoding="utf-8")
+            self.assertEqual(read_report(Path(d), "seg.norm"), [[0.0, 2.0, "Hello there."], [2.5, 4.0, "謝謝"]])
+            self.assertIsNone(read_report(Path(d), "missing"))
+            (Path(d) / "bad.json").write_text("{not json", encoding="utf-8")
+            self.assertIsNone(read_report(Path(d), "bad"))
+            (Path(d) / "odd.json").write_text(json.dumps({"segments": [{"text": "no times"}]}), encoding="utf-8")
+            self.assertIsNone(read_report(Path(d), "odd"))
 
     def test_silence_tracker(self):
         t = SilenceTracker(-50, 3)
@@ -102,6 +121,16 @@ class RunTest(unittest.TestCase):
         self.assertEqual(run(self.event, self.cfg), "done")
         self.assertEqual(BLOCK.findall(self.transcript()), ["10:44:02", "10:44:04"])
         self.assertEqual(list(state_dir(self.event).glob("*.norm.wav")), [])
+
+    def test_run_keeps_the_times_of_each_phrase(self):
+        seg, bad = self.seg(0), self.seg(2)
+        with mock.patch.dict(os.environ, {"SEATMATE_FAKE_FAIL": bad.stem}):
+            run(self.event, self.cfg)
+        phrases = json.loads(timings_file(self.event, seg.stem).read_text(encoding="utf-8"))
+        self.assertEqual(phrases, [[0.0, 0.5, "FAKE lang=auto"], [0.5, 1.0, f"file={seg.stem}.norm.wav"]])
+        self.assertFalse(timings_file(self.event, bad.stem).exists())
+        self.assertEqual(list(state_dir(self.event).glob("*.report")), [])
+        self.assertIn("FAKE lang=auto file=", self.transcript())
 
     def test_run_uses_current_lang(self):
         self.seg(0)

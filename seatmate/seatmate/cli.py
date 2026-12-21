@@ -28,6 +28,7 @@ STATUS_LABELS = {"recording": "recording", "paused": "paused", "stopped": "stopp
 STOP_LABELS = {"silence": "stopped automatically (silence)", "max": "stopped automatically (time limit)",
                "crashed": "interrupted (the recorder exited)"}
 NO_AUDIO_SECONDS = 5.0
+NO_SPEAKER_MODEL, NO_TIMINGS = 4, 5  # exit codes of `seatmate speakers` that Claude asks the user about
 
 
 # ---------- helpers ----------
@@ -261,6 +262,11 @@ def cmd_status(args) -> int:
         print(f"Transcription: not running ({total - done} segments left; seatmate stop restarts it)")
     else:
         print("Transcription: finished")
+    from seatmate import speakers
+    labelled = speakers.load(event)
+    if labelled:
+        print(f"Speakers: {len(speakers.letters(labelled))} told apart, "
+              f"in {len(labelled['segments'])} of {total} segments")
     if meta.get("exported_to"):
         print(f"Exported to: {meta['exported_to']}")
     errors = _tail(state_dir(event) / "errors.log", 3)
@@ -341,7 +347,102 @@ def cmd_transcript(args) -> int:
     text = _read_event_file("transcript.md", "No transcript found: {path}")
     if text is None:
         return 1
+    if not args.plain:
+        from seatmate import export, speakers
+        event = get_active()
+        data = speakers.load(event)
+        if data:
+            text = speakers.labelled_transcript(text, export.segments(event / "audio"), data)
     _write_out(transcript_tail(text, args.minutes) if args.minutes else text)
+    return 0
+
+
+def _print_speakers(data: dict) -> None:
+    from seatmate import speakers
+    found, names, seconds = speakers.letters(data), data.get("names", {}), speakers.speaking_seconds(data)
+    print(f"Speakers: {len(found)} in {_clock(data.get('seconds', 0))} of audio")
+    for speaker in found:
+        who = f"{speaker} = {names[speaker]}" if names.get(speaker) else speaker
+        said = " / ".join(speakers.samples(data, speaker)) or "(no words in the transcript)"
+        print(f"  {who}: spoke for {_clock(seconds.get(speaker, 0))}; said: {said}")
+
+
+def cmd_speakers(args) -> int:
+    from seatmate import speakers
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 1
+    if not event.is_dir():
+        print(f"The recording's folder is missing: {event}")
+        return 1
+    if args.remove:
+        print("Speaker labels removed: the transcript reads as before." if speakers.remove(event)
+              else "This recording has no speaker labels.")
+        return 0
+    if args.name:
+        data = speakers.load(event)
+        if data is None:
+            print("The speakers are not labelled yet. Run seatmate speakers first, then name them.")
+            return 1
+        try:
+            speakers.set_names(data, args.name)
+        except ValueError as e:
+            print(f"The names were not understood: {e}")
+            return 1
+        speakers.save(event, data)
+        _print_speakers(data)
+        return 0
+    whisper = os.environ.get("SEATMATE_WHISPER") or "whisperkit-cli"
+    missing = [name for name in ("ffmpeg", whisper) if shutil.which(name) is None]
+    if missing:
+        print(f"Missing {', '.join(missing)}. Run seatmate doctor first.")
+        return 1
+    if speakers.speaker_model() is None:
+        if not args.download_model:
+            print("The speaker model is not on this Mac yet (about 11 MB). "
+                  "To download it and go on, run seatmate speakers --download-model.")
+            return NO_SPEAKER_MODEL
+        print("Downloading the speaker model (about 11 MB)...", flush=True)
+        if not speakers.download_model():
+            print("The speaker model could not be downloaded. Check the network connection and try again.")
+            return 1
+    recording = _alive(event, "recorder")
+    busy = recording or _alive(event, "transcriber")
+    untimed = speakers.untimed(event, recording)
+    if args.retime and untimed:
+        if busy:
+            print("--retime works on a finished recording: stop it first with seatmate stop.")
+            return 1
+        from seatmate.transcriber import transcribe_segment
+        print(f"Transcribing {len(untimed)} segments again for the times of their phrases...", flush=True)
+        for seg in untimed:
+            transcribe_segment(event, seg)
+        untimed = speakers.untimed(event, recording)
+    total = len(speakers.finished_segments(event, recording))
+    if len(untimed) == total:
+        if busy:
+            print("Nothing is transcribed yet. Try again in a couple of minutes.")
+            return 1
+        if not total:
+            print(f"No audio segments in {event / 'audio'}.")
+            return 1
+        print("This recording has no phrase times: it was transcribed by seatmate before 0.6.0. To transcribe "
+              "it again for them, run seatmate speakers --retime (transcript.md is not changed).")
+        return NO_TIMINGS
+    try:
+        data = speakers.label(event, args.count, recording=recording)
+    except (OSError, RuntimeError) as e:
+        print(f"The speakers could not be told apart: {e}")
+        return 1
+    _print_speakers(data)
+    if recording:
+        print("Recording goes on: this covers what is transcribed so far, and a later run may move some lines "
+              "to another speaker.")
+    elif untimed:
+        print(f"{len(untimed)} of {total} segments have no phrase times, so they stay without speakers"
+              + ("." if busy else " (seatmate speakers --retime transcribes them again)."))
+    print("Read it with seatmate transcript. Name a speaker with seatmate speakers --name A=<name>.")
     return 0
 
 
@@ -456,7 +557,8 @@ def cmd_export(args) -> int:
     megabytes = result.audio.stat().st_size / 1e6
     print(f"Exported: {result.folder}")
     print(f"  {result.audio.name} ({_clock(result.seconds)}, {megabytes:.1f} MB)")
-    print(f"  {result.transcript.name} ({result.sections} sections)")
+    with_speakers = f", {result.speakers} speakers" if result.speakers else ""
+    print(f"  {result.transcript.name} ({result.sections} sections{with_speakers})")
     if result.summary:
         print(f"  {result.summary.name}")
     for wrong, right, count in result.fixes:
@@ -562,6 +664,13 @@ def _minutes(value: str) -> float:
     return minutes
 
 
+def _speaker_count(value: str) -> int:
+    count = int(value)
+    if not 1 <= count <= 20:
+        raise argparse.ArgumentTypeError("must be between 1 and 20")
+    return count
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="seatmate", description="Record a meeting, lecture or talk, show live captions and write a transcript to discuss with Claude")
     parser.add_argument("--version", action="version", version=f"seatmate {__version__}")
@@ -609,7 +718,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("transcript", help="print the latest recording's transcript")
     p.add_argument("--minutes", type=_minutes, help="only the last N minutes, counted back from the latest segment")
+    p.add_argument("--plain", action="store_true", help="without the speakers, even when they are labelled")
     p.set_defaults(func=cmd_transcript)
+
+    p = sub.add_parser("speakers", help="tell the speakers apart and put them on the transcript")
+    p.add_argument("--name", action="append", metavar="LETTER=NAME",
+                   help="name a speaker, for example --name A=Ann (repeat for more; A= takes a name off)")
+    p.add_argument("--count", type=_speaker_count, help="how many people speak, when you know")
+    p.add_argument("--download-model", action="store_true", help="download the speaker model first (about 11 MB)")
+    p.add_argument("--retime", action="store_true",
+                   help="transcribe again the segments that have no phrase times (recordings from before 0.6.0)")
+    p.add_argument("--remove", action="store_true", help="take the speaker labels off again")
+    p.set_defaults(func=cmd_speakers)
 
     p = sub.add_parser("live", help="print the latest recording's live caption sentences")
     p.add_argument("--minutes", type=_minutes, help="only the last N minutes, counted back from the latest sentence")

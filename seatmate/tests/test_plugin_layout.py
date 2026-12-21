@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.helpers import PLUGIN, REPO
 
-COMMANDS = ("start", "pause", "resume", "stop", "status", "captions", "summary", "export")
+COMMANDS = ("start", "pause", "resume", "stop", "status", "captions", "summary", "export", "speakers")
 
 
 def frontmatter(path: Path) -> dict:
@@ -28,14 +28,15 @@ class PluginLayoutTest(unittest.TestCase):
         fm = frontmatter(skill)
         self.assertEqual(fm["name"], "seatmate")
         for trigger in ("開始錄音", "結束錄音", "即時字幕", "現在在講什麼", "record", "live captions",
-                        "export the recording", "匯出錄音"):
+                        "export the recording", "匯出錄音", "label the speakers", "who said", "標示講者"):
             self.assertIn(trigger, fm["description"])
         text = skill.read_text(encoding="utf-8")
         self.assertIn('"${CLAUDE_SKILL_DIR}/../../bin/seatmate"', text)
         self.assertTrue(os.access(skill.parent / ".." / ".." / "bin" / "seatmate", os.X_OK))
         for must in ("--accept-location", "open-captions", "seatmate status", "orange", "consent", "memory",
                      "references/answering.md", "references/setup.md", "seatmate folder", "Not chosen yet",
-                     "--here", "seatmate reveal", "references/exporting.md", "seatmate export-folder"):
+                     "--here", "seatmate reveal", "references/exporting.md", "seatmate export-folder",
+                     "references/speakers.md", "the speakers labelled"):
             self.assertIn(must, text)
         self.assertLessEqual(len(text.splitlines()), 45, "SKILL.md should keep only the main flow")
         answering = (skill.parent / "references" / "answering.md").read_text(encoding="utf-8")
@@ -48,6 +49,15 @@ class PluginLayoutTest(unittest.TestCase):
                      "seatmate export --fixes <<'SEATMATE_FIXES'", "wrong => right", "--summary", "only on a yes",
                      "Not found, so not corrected", "case-sensitive", "Do not guess", "`<name>_2`", "--to"):
             self.assertIn(must, exporting)
+        who = (skill.parent / "references" / "speakers.md").read_text(encoding="utf-8")
+        for must in ("seatmate speakers", "--count N", "Exit code 4", "about 11 MB", "--download-model",
+                     "Exit code 5", "--retime", "only after the user agrees", "ask who is who", "--name A=Ann",
+                     "only after the user confirms", "keeps no voice profile", "memory", "provisional",
+                     "After `seatmate stop`, run it once more", "never turn a letter into a name yourself",
+                     "--plain", "--remove"):
+            self.assertIn(must, who)
+        self.assertIn("speakers.md", answering)
+        self.assertIn("speakers.md", exporting)
         setup = (skill.parent / "references" / "setup.md").read_text(encoding="utf-8")
         for must in ("seatmate doctor", "--download-model", "xcode-select --install", "microphone access",
                      "--install-link", "brew install", "Where should recordings and transcripts be saved?",
@@ -84,6 +94,9 @@ class PluginLayoutTest(unittest.TestCase):
         export = (PLUGIN / "commands" / "export.md").read_text(encoding="utf-8")
         for must in ("references/exporting.md", "--fixes", "$ARGUMENTS"):
             self.assertIn(must, export)
+        who = (PLUGIN / "commands" / "speakers.md").read_text(encoding="utf-8")
+        for must in ("references/speakers.md", "exit codes 4 and 5", "$ARGUMENTS"):
+            self.assertIn(must, who)
 
     def test_session_start_hook(self):
         hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
@@ -93,13 +106,14 @@ class PluginLayoutTest(unittest.TestCase):
 
     def test_readme_sections(self):
         text = (PLUGIN / "README.md").read_text(encoding="utf-8")
-        for heading in ("Install", "Get started", "Usage", "How it works", "Languages", "Files", "Export",
+        for heading in ("Install", "Get started", "Usage", "How it works", "Languages", "Speakers", "Files", "Export",
                         "Privacy and safety", "Troubleshooting", "Uninstall", "License"):
             self.assertRegex(text, rf"(?m)^## .*{heading}")
         self.assertIn("/plugin install seatmate@plugins", text)
         self.assertIn("~/Seatmate", text)
         for must in ("/seatmate:export", "seatmate export-folder", "export_transcript_name", "export_extra_folders",
-                     "export_summary_name", "export_audio_kbps", "{year}"):
+                     "export_summary_name", "export_audio_kbps", "{year}", "/seatmate:speakers",
+                     "seatmate speakers --remove", "no voice profiles", "about 11 MB"):
             self.assertIn(must, text)
 
     def test_versions_match(self):
