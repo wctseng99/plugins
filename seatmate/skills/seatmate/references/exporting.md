@@ -20,7 +20,7 @@ The recording's own folder is not changed and stays where it is.
    ```bash
    seatmate export --fixes <<'SEATMATE_FIXES'
    cooper netties => Kubernetes
-   Edeka => Etica
+   Acmi => Acme
    SEATMATE_FIXES
    ```
 
@@ -30,7 +30,7 @@ The recording's own folder is not changed and stays where it is.
 
 - One per line, as `wrong => right`. Spell `wrong` exactly as the transcript has it: it is case-sensitive, and a term is not replaced inside a longer word.
 - They are applied in order, to the exported transcript only, and to what every speaker said when the speakers are labelled. `transcript.md` keeps the words as they were recognized, and the exported transcript lists what was corrected.
-- Do not guess a term you cannot work out. Leave it, or, if the user agrees, mark it, for example `Somal Fluids => Somal Fluids (to confirm)`, with the note in the user's language.
+- Do not guess a term you cannot work out. Leave it, or, if the user agrees, mark it, for example `Marble Socket => Marble Socket (to confirm)`, with the note in the user's language.
 
 ## Exporting again
 

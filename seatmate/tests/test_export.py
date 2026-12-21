@@ -93,20 +93,20 @@ class TranscriptTest(unittest.TestCase):
 
 class FixesTest(unittest.TestCase):
     def test_parse(self):
-        text = "# names\nEdeka => Etica\n\n  cooper netties =>  Kubernetes \nsame => same\n"
-        self.assertEqual(export.parse_fixes(text), [("Edeka", "Etica"), ("cooper netties", "Kubernetes")])
+        text = "# names\nAcmi => Acme\n\n  cooper netties =>  Kubernetes \nsame => same\n"
+        self.assertEqual(export.parse_fixes(text), [("Acmi", "Acme"), ("cooper netties", "Kubernetes")])
 
     def test_parse_rejects_a_line_without_both_sides(self):
-        for bad in ("Edeka", "Edeka =>", "=> Etica", "Edeka -> Etica"):
+        for bad in ("Acmi", "Acmi =>", "=> Acme", "Acmi -> Acme"):
             with self.subTest(bad), self.assertRaises(ValueError) as ctx:
                 export.parse_fixes(f"ok => fine\n{bad}\n")
             self.assertIn("line 2", str(ctx.exception))
 
     def test_replaces_whole_words_and_counts(self):
-        items = [Section("1", "Edeka and Edeka's team, not Edekas."), Divider("Edeka"), Section("2", "edeka Edeka")]
-        applied = export.apply_fixes(items, [("Edeka", "Etica"), ("Missing", "Found")])
-        self.assertEqual(texts(items), ["Etica and Etica's team, not Edekas.", "<Edeka>", "edeka Etica"])
-        self.assertEqual(applied, [("Edeka", "Etica", 3), ("Missing", "Found", 0)])
+        items = [Section("1", "Acmi and Acmi's team, not Acmis."), Divider("Acmi"), Section("2", "acmi Acmi")]
+        applied = export.apply_fixes(items, [("Acmi", "Acme"), ("Missing", "Found")])
+        self.assertEqual(texts(items), ["Acme and Acme's team, not Acmis.", "<Acmi>", "acmi Acme"])
+        self.assertEqual(applied, [("Acmi", "Acme", 3), ("Missing", "Found", 0)])
 
     def test_chinese_terms_are_replaced_anywhere(self):
         items = [Section("1", "我們用庫伯內提斯部署，庫伯內提斯很穩。")]
@@ -233,14 +233,14 @@ class RenderTest(unittest.TestCase):
         items = [Section("10:44:00", "One."), Section("10:46:00", "Two."), Divider("11:30 recording resumed"),
                  Section("11:30:00", "Three."), Section("12:00:00", "No audio for this one.")]
         text = export.render("Weekly seminar", items, self.segs(), "2026-01-15_weekly-seminar.m4a",
-                             [("Edeka", "Etica", 3), ("Missing", "Found", 0)])
+                             [("Acmi", "Acme", 3), ("Missing", "Found", 0)])
         self.assertEqual(text, """Weekly seminar
 
 Recorded: 2026-01-15 10:44 to 11:31
 Audio: 2026-01-15_weekly-seminar.m4a (00:05:01)
 Automatic transcript by seatmate, not proofread: names and terms may be wrong.
 Each section starts with its position in the audio file, then the clock time.
-Corrected terms: Edeka → Etica (3)
+Corrected terms: Acmi → Acme (3)
 
 [00:00:00] (10:44:00)
 
