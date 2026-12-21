@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from seatmate import __version__
-from seatmate.event import (append_text, create_event, divider, read_meta, state_dir,
+from seatmate.event import (append_text, cloud_synced, create_event, divider, read_meta, state_dir,
                           sync_warnings, update_meta)
 from seatmate.lang import LANG_LABELS, LANG_MODES
 from seatmate.models import resolve_model
@@ -261,6 +261,8 @@ def cmd_status(args) -> int:
         print(f"Transcription: not running ({total - done} segments left; seatmate stop restarts it)")
     else:
         print("Transcription: finished")
+    if meta.get("exported_to"):
+        print(f"Exported to: {meta['exported_to']}")
     errors = _tail(state_dir(event) / "errors.log", 3)
     if errors:
         print("Recent errors:")
@@ -374,6 +376,91 @@ def cmd_summary(args) -> int:
     tmp.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
     tmp.replace(f)
     print(f"Summary saved: {f}")
+    return 0
+
+
+def cmd_export_folder(args) -> int:
+    from seatmate.export import YEAR, export_parent
+    if args.path is None:
+        chosen = load_config().get("export_dir")
+        print(f"Export folder: {chosen}" if chosen else
+              "Export folder: not set. Choose one with seatmate export-folder <path>.")
+        return 0
+    if not args.path.strip():
+        print("The path is empty.")
+        return 1
+    target = os.path.abspath(Path(args.path).expanduser())
+    root, _ = export_parent(target, "")
+    if not root.is_dir():
+        print(f"{root} is not an existing folder. Create it first; if it is on a cloud or network drive, "
+              "check that the drive is connected.")
+        return 1
+    save_config({"export_dir": target})
+    print(f"Export folder: {target}")
+    if YEAR in target:
+        print(f"{YEAR} stands for the year of each event; that folder is created when it is needed.")
+    if cloud_synced(root, Path.home()):
+        print("This folder is cloud-synced: the audio and the transcript you export will be uploaded.")
+    return 0
+
+
+def cmd_export(args) -> int:
+    from seatmate import export
+    event = get_active()
+    if not event:
+        print("No recordings yet.")
+        return 1
+    if not event.is_dir():
+        print(f"The recording's folder is missing: {event}")
+        return 1
+    if _alive(event, "recorder"):
+        print("Recording is still running. Stop it first with seatmate stop.")
+        return 1
+    total, done = _segment_counts(event)
+    if _alive(event, "transcriber") or done < total:
+        print(f"The transcript is not finished yet ({done} of {total} segments). "
+              "Run seatmate stop, and export when it says the transcript is finished.")
+        return 1
+    cfg = load_config()
+    target = args.to or cfg.get("export_dir")
+    if not target:
+        print("No export folder is set. Choose one with seatmate export-folder <path>, or add --to <path>.")
+        return 1
+    target = os.path.abspath(Path(target).expanduser())
+    year = export.event_year(event, export.segments(event / "audio"), date.today())
+    root, parent = export.export_parent(target, year)
+    if not root.is_dir():
+        print(f"The export folder is missing: {root}. If it is on a cloud or network drive, "
+              "check that the drive is connected.")
+        return 1
+    if shutil.which("ffmpeg") is None:
+        print("Missing ffmpeg. Run seatmate doctor first.")
+        return 1
+    if args.summary and not (event / "summary.md").exists():
+        print("No summary yet: save one first, or export without --summary.")
+        return 1
+    fixes = []
+    if args.fixes:
+        try:
+            fixes = export.parse_fixes(sys.stdin.buffer.read().decode("utf-8", errors="replace"))
+        except ValueError as e:
+            print(f"The corrections were not understood: {e}")
+            return 1
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        result = export.export_event(event, parent, cfg, fixes, args.summary)
+    except (OSError, RuntimeError) as e:
+        print(f"Export failed: {e}")
+        return 1
+    update_meta(event, exported_to=str(result.folder), exported_at=time.time())
+    megabytes = result.audio.stat().st_size / 1e6
+    print(f"Exported: {result.folder}")
+    print(f"  {result.audio.name} ({_clock(result.seconds)}, {megabytes:.1f} MB)")
+    print(f"  {result.transcript.name} ({result.sections} sections)")
+    if result.summary:
+        print(f"  {result.summary.name}")
+    for wrong, right, count in result.fixes:
+        print(f"Corrected: {wrong} → {right} ({count})" if count else f"Not found, so not corrected: {wrong}")
     return 0
 
 
@@ -533,6 +620,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_summary)
 
     sub.add_parser("reveal", help="show the latest recording in Finder").set_defaults(func=cmd_reveal)
+
+    p = sub.add_parser("export", help="save the latest recording as one audio file and a tidy transcript")
+    p.add_argument("--to", metavar="PATH", help="export into this folder instead of the export folder")
+    p.add_argument("--fixes", action="store_true",
+                   help="correct misheard terms: read `wrong => right` lines from standard input")
+    p.add_argument("--summary", action="store_true", help="also copy summary.md")
+    p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("export-folder", help="show or choose where recordings are exported to")
+    p.add_argument("path", nargs="?", help="the folder; {year} in it stands for the year of each event")
+    p.set_defaults(func=cmd_export_folder)
 
     p = sub.add_parser("_transcribe")
     p.add_argument("event")

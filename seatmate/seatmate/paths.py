@@ -18,6 +18,11 @@ DEFAULTS = {
     "max_hours": 4,
     "poll_seconds": 10,
     "recordings_dir": None,
+    "export_dir": None,
+    "export_transcript_name": "transcript.txt",
+    "export_summary_name": "summary.md",
+    "export_extra_folders": [],
+    "export_audio_kbps": 32,
 }
 
 # In the home folder itself: outside Desktop and Documents, which iCloud may sync and macOS guards.
