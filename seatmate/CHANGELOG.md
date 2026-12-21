@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 (2026-12-21)
+
+- **Who said what.** Say "label the speakers" or ask "who said that?", or use `/seatmate:speakers` or `seatmate speakers`. The voices in the recording are told apart on your Mac, and the transcript reads as a conversation: each line starts with `Speaker A`, `Speaker B` and so on.
+- **Names come from you.** Claude shows each speaker with how long they spoke and two things they said; tell it who is who and the letters become names (`seatmate speakers --name A=Ann`). Two letters with the same name read as one speaker. Seatmate keeps no voice profiles: names stay with that one recording.
+- `transcript.md` is never changed. The speakers are put on when the transcript is read (`seatmate transcript`; `--plain` leaves them out) and when it is exported, and `seatmate speakers --remove` takes them off again. Both say at the top that a line may be under the wrong speaker.
+- It also works during an event, on what is transcribed so far. Those labels are provisional: as more is recorded, some lines move to another speaker, while letters and names stay with the same person. Label once more after you stop.
+- The export joins a sentence that a two-minute segment cut in half only when the same speaker goes on, and term corrections apply to what every speaker said.
+- The speaker model (about 11 MB) is downloaded the first time, after you agree (`--download-model`). `--count N` says how many people speak.
+- Each segment's phrases are now saved with their times as it is transcribed; that is what the speakers are matched to. A recording made before this version has none, so `seatmate speakers --retime` transcribes it again for them first.
+- `seatmate status` shows how many speakers were told apart.
+
 ## 0.5.0 (2026-12-21)
 
 - **Export a finished recording** as a small folder for keeping or sharing, for example in a team's meeting folder on a shared drive. Say "export the recording", or use `/seatmate:export` or `seatmate export`. The folder gets:

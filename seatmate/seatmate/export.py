@@ -34,6 +34,7 @@ class Section:
     """One transcribed segment: the clock time it started at, and what was said."""
     clock: str
     text: str = ""
+    turns: Optional[list] = None  # [speaker, text] pairs in place of `text`, once speakers are labelled
 
 
 @dataclass
@@ -63,6 +64,7 @@ class Exported:
     sections: int
     fixes: list = field(default_factory=list)  # (wrong, right, times replaced)
     summary: Optional[Path] = None
+    speakers: int = 0
 
 
 def clock(seconds: float) -> str:
@@ -95,9 +97,10 @@ def _is_note(text: str) -> bool:
     return bool(_NOTE.match(text.strip()))
 
 
-def _join(tail: str, text: str) -> str:
-    if not text:
-        return tail
+def join_text(tail: str, text: str) -> str:
+    """Put two runs of speech together: with a space, except next to Chinese or Japanese characters."""
+    if not tail or not text:
+        return tail or text
     if _CJK.match(tail[-1]) or _CJK.match(text[0]):
         return tail + text
     return f"{tail} {text}"
@@ -107,22 +110,34 @@ def rejoin_sentences(items: list) -> None:
     """Move the unfinished sentence at the end of each section to the start of the next one.
 
     Segments are cut every two minutes, in the middle of whatever is being said. Only whole runs of
-    text move: nothing is reworded. Sections on either side of a divider are left as they are.
+    text move: nothing is reworded. Sections on either side of a divider are left as they are, and
+    so are two sections with speakers when the second one starts with someone else.
     """
     for prev, nxt in zip(items, items[1:]):
         if not (isinstance(prev, Section) and isinstance(nxt, Section)):
             continue
-        if _is_note(prev.text) or _is_note(nxt.text):
+        if (prev.turns is None) != (nxt.turns is None):
             continue
-        ends = list(_SENTENCE_END.finditer(prev.text))
+        if prev.turns is None:
+            before, after = prev.text, nxt.text
+        elif prev.turns and nxt.turns and prev.turns[-1][0] == nxt.turns[0][0]:
+            before, after = prev.turns[-1][1], nxt.turns[0][1]
+        else:
+            continue
+        if _is_note(before) or _is_note(after):
+            continue
+        ends = list(_SENTENCE_END.finditer(before))
         if not ends:
             continue
         cut = ends[-1].end()
-        tail = prev.text[cut:].strip()
+        tail = before[cut:].strip()
         if not tail or len(tail) > MAX_CARRY:
             continue
-        prev.text = prev.text[:cut].rstrip()
-        nxt.text = _join(tail, nxt.text)
+        before, after = before[:cut].rstrip(), join_text(tail, after)
+        if prev.turns is None:
+            prev.text, nxt.text = before, after
+        else:
+            prev.turns[-1][1], nxt.turns[0][1] = before, after
 
 
 def parse_fixes(text: str) -> list:
@@ -153,7 +168,13 @@ def apply_fixes(items: list, fixes: list) -> list:
     for wrong, right in fixes:
         pattern, count = _fix_pattern(wrong), 0
         for item in items:
-            if isinstance(item, Section) and not _is_note(item.text):
+            if not isinstance(item, Section):
+                continue
+            if item.turns is not None:
+                for turn in item.turns:
+                    turn[1], n = pattern.subn(lambda m: right, turn[1])
+                    count += n
+            elif not _is_note(item.text):
                 item.text, n = pattern.subn(lambda m: right, item.text)
                 count += n
         applied.append((wrong, right, count))
@@ -195,22 +216,27 @@ def aac_encoder() -> str:
     return "aac_at" if re.search(r"^\s*A\S*\s+aac_at\s", r.stdout, re.M) else "aac"
 
 
-def merge_audio(paths: list, out: Path, kbps: int) -> None:
-    """Join the segments into one AAC file at an even volume."""
+def concat_audio(paths: list, out: Path, encode: list) -> None:
+    """Join audio files end to end into `out`, 16 kHz mono, encoded as the ffmpeg arguments in `encode` say."""
     listing = out.with_name(out.name + ".list")
     quoted = (str(p).replace("'", "'\\''") for p in paths)
     listing.write_text("".join(f"file '{q}'\n" for q in quoted), encoding="utf-8")
     try:
         r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
                             "-f", "concat", "-safe", "0", "-i", str(listing),
-                            "-af", LOUDNESS_FILTER, "-ar", "16000", "-ac", "1",
-                            "-c:a", aac_encoder(), "-b:a", f"{int(kbps)}k", "-movflags", "+faststart", str(out)],
+                            "-ar", "16000", "-ac", "1", *encode, str(out)],
                            capture_output=True, text=True)
     finally:
         listing.unlink(missing_ok=True)
     if r.returncode != 0:
         out.unlink(missing_ok=True)
         raise RuntimeError(r.stderr.strip()[-800:] or f"ffmpeg ended with code {r.returncode}")
+
+
+def merge_audio(paths: list, out: Path, kbps: int) -> None:
+    """Join the segments into one AAC file at an even volume."""
+    concat_audio(paths, out, ["-af", LOUDNESS_FILTER, "-c:a", aac_encoder(), "-b:a", f"{int(kbps)}k",
+                              "-movflags", "+faststart"])
 
 
 # ---------- where it goes ----------
@@ -268,6 +294,8 @@ def render(name: str, items: list, segs: list, audio_name: str, applied: list) -
         lines.append(f"Audio: {audio_name} ({clock(segs[-1].offset + segs[-1].seconds)})")
     lines.append("Automatic transcript by seatmate, not proofread: names and terms may be wrong.")
     lines.append("Each section starts with its position in the audio file, then the clock time.")
+    if any(isinstance(item, Section) and item.turns is not None for item in items):
+        lines.append("Speakers were told apart automatically: a line may be under the wrong speaker.")
     done = [f"{wrong} → {right} ({count})" for wrong, right, count in applied if count]
     if done:
         lines.append("Corrected terms: " + "; ".join(done))
@@ -282,7 +310,10 @@ def render(name: str, items: list, segs: list, audio_name: str, applied: list) -
         waiting = positions.get(item.clock)
         lines.append(f"[{clock(waiting.pop(0))}] ({item.clock})" if waiting else f"({item.clock})")
         lines.append("")
-        lines.append(item.text)
+        if item.turns is None:
+            lines.append(item.text)
+        else:
+            lines.extend(f"{speaker}: {text}" for speaker, text in item.turns)
     return "\n".join(lines) + "\n"
 
 
@@ -303,7 +334,9 @@ def export_event(event: Path, parent: Path, cfg: dict, fixes: list, with_summary
     folder = choose_folder(parent, event.name, transcript_name, meta.get("exported_to"))
     audio_name = f"{folder.name}{AUDIO_SUFFIX}"
 
+    from seatmate import speakers  # here, not at the top: speakers builds on this module
     items = parse_transcript((event / "transcript.md").read_text(encoding="utf-8", errors="replace"))
+    named = speakers.attach(items, segs, speakers.load(event))
     rejoin_sentences(items)
     applied = apply_fixes(items, fixes)
     text = render(meta.get("name") or event.name, items, segs, audio_name, applied)
@@ -325,4 +358,4 @@ def export_event(event: Path, parent: Path, cfg: dict, fixes: list, with_summary
         summary = folder / cfg["export_summary_name"]
         _put(event / "summary.md", summary)
     return Exported(folder, folder / audio_name, segs[-1].offset + segs[-1].seconds, folder / transcript_name,
-                    sum(isinstance(i, Section) for i in items), applied, summary)
+                    sum(isinstance(i, Section) for i in items), applied, summary, len(named))

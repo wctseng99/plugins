@@ -1,14 +1,17 @@
 """Background transcription of finished audio segments, with automatic stop."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
+import shutil
 import signal
 import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Optional
 
 from seatmate.event import append_text, block, divider, read_meta, state_dir, update_meta
 from seatmate.lang import lang_args, strip_hallucinations, to_traditional
@@ -23,6 +26,7 @@ DIGITAL_SILENCE_DB = -90.0  # a real microphone in a quiet room still reads arou
 
 _SEGMENT = re.compile(r"^seg_\d{8}_(\d\d)(\d\d)(\d\d)\.wav$")
 _MEAN = re.compile(r"mean_volume:\s*(-?[\d.]+|-inf) dB")
+_SPECIAL = re.compile(r"<\|[^|>]*\|>")
 
 
 def segment_clock(path: Path) -> str:
@@ -50,10 +54,46 @@ def mean_volume_db(wav: Path) -> float:
     return parse_mean_volume(r.stderr)
 
 
-def whisper_cmd(audio: Path, model_path: str, tokenizer_path: str, lang: str) -> list:
+def whisper_cmd(audio: Path, model_path: str, tokenizer_path: str, lang: str,
+                report_dir: Optional[Path] = None) -> list:
+    """`report_dir`: also write whisperkit's report there; its text output is the same either way."""
     exe = os.environ.get("SEATMATE_WHISPER") or "whisperkit-cli"
+    report = ["--report", "--report-path", str(report_dir)] if report_dir else []
     return [exe, "transcribe", "--model-path", model_path, "--download-tokenizer-path", tokenizer_path,
-            "--audio-path", str(audio), "--skip-special-tokens", *lang_args(lang)]
+            "--audio-path", str(audio), "--skip-special-tokens", *lang_args(lang), *report]
+
+
+def timings_file(event_dir: Path, stem: str) -> Path:
+    """Where a segment's phrases and their times are kept: what `seatmate speakers` works from."""
+    return state_dir(event_dir) / "timings" / f"{stem}.json"
+
+
+def read_report(report_dir: Path, stem: str) -> Optional[list]:
+    """The phrases in whisperkit's report for one audio file, as [start, end, text]; None when unusable."""
+    try:
+        data = json.loads((report_dir / f"{stem}.json").read_text(encoding="utf-8"))
+        phrases = []
+        for seg in data["segments"]:
+            text = _SPECIAL.sub("", str(seg["text"])).strip()
+            if text:
+                phrases.append([round(float(seg["start"]), 2), round(float(seg["end"]), 2), text])
+        return phrases
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _save_timings(event_dir: Path, seg: Path, report_dir: Path, stem: str) -> None:
+    """Keep the phrase times of a transcribed segment. They are a by-product: failing here loses nothing else."""
+    try:
+        phrases = read_report(report_dir, stem)
+        if phrases is not None:
+            out = timings_file(event_dir, seg.stem)
+            out.parent.mkdir(exist_ok=True)
+            tmp = out.with_suffix(".tmp")
+            tmp.write_text(json.dumps(phrases, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(out)
+    except OSError:
+        pass
 
 
 def clean_text(raw: str) -> str:
@@ -83,9 +123,13 @@ def _log_error(event_dir: Path, message: str) -> None:
         f.write(f"[{datetime.now():%H:%M:%S}] {message.rstrip()}\n")
 
 
-def _transcribe_segment(event_dir: Path, seg: Path):
-    """Transcribe one segment; return (text, volume in dB or None when unreadable)."""
+def transcribe_segment(event_dir: Path, seg: Path):
+    """Transcribe one segment; return (text, volume in dB or None when unreadable).
+
+    The times of its phrases are kept as well (see `timings_file`).
+    """
     norm = state_dir(event_dir) / f"{seg.stem}.norm.wav"
+    report_dir = state_dir(event_dir) / f"{seg.stem}.report"
     try:
         db = mean_volume_db(seg)
         r = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(seg),
@@ -95,14 +139,17 @@ def _transcribe_segment(event_dir: Path, seg: Path):
             _log_error(event_dir, f"{seg.name} volume normalization failed: {r.stderr}")
             return FAILED_TEXT.format(file=seg.name), None
         meta = read_meta(event_dir)
+        report_dir.mkdir(exist_ok=True)
         r = subprocess.run(whisper_cmd(norm, meta.get("model_path", ""), meta.get("tokenizer_path", ""),
-                                       meta.get("lang", "auto")), capture_output=True, text=True)
+                                       meta.get("lang", "auto"), report_dir), capture_output=True, text=True)
         if r.returncode != 0:
             _log_error(event_dir, f"{seg.name} transcription failed ({r.returncode}): {r.stderr}")
             return FAILED_TEXT.format(file=seg.name), db
+        _save_timings(event_dir, seg, report_dir, norm.stem)
         return clean_text(r.stdout), db
     finally:
         norm.unlink(missing_ok=True)
+        shutil.rmtree(report_dir, ignore_errors=True)
 
 
 def _stop_capture(sd: Path) -> None:
@@ -135,7 +182,7 @@ def run(event_dir: Path, cfg: dict) -> str:
         pending = pending_segments(event_dir / "audio", sd / "done", recording)
         for seg in pending:
             try:
-                text, db = _transcribe_segment(event_dir, seg)
+                text, db = transcribe_segment(event_dir, seg)
             except Exception as e:  # keep going: this process also enforces the auto-stops
                 missing = getattr(e, "filename", None)
                 detail = f"{missing} not found" if isinstance(e, FileNotFoundError) and missing else repr(e)

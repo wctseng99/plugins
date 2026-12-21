@@ -5,6 +5,7 @@ Read the latest recording through the command, not with file tools: its folder i
 - `seatmate live --minutes N`: the sentences the live captions confirmed in the last N minutes (the contents of `live.md`), each line starting with the time. The most recent source.
 - `seatmate transcript --minutes N`: the last N minutes of the transcript (`transcript.md`). `## HH:MM:SS` marks when each segment starts. Better quality, but up to a little over two minutes behind. Without `--minutes` it prints the whole transcript.
 - `seatmate summary`: the summary you saved earlier (`summary.md`), if there is one.
+- When the speakers are labelled, `seatmate transcript` starts each line with its speaker. A label can be wrong: read [speakers.md](speakers.md) before you say who said something.
 
 Minutes are counted back from the latest sentence or segment, so they also work after the recording has stopped.
 

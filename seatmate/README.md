@@ -41,6 +41,7 @@ The setup needs `ffmpeg`, `whisperkit-cli` and `opencc` (from Homebrew), the Xco
 | how is the recording going? | `/seatmate:status` | State, time recorded, transcription progress |
 | open captions | `/seatmate:captions` | Reopen live captions |
 | summarize | `/seatmate:summary` | Write `summary.md` |
+| who said that? label the speakers | `/seatmate:speakers` | Tell the voices apart and put them on the transcript; you say who is who |
 | export the recording | `/seatmate:export` | One audio file and a tidy transcript in your export folder |
 | what is the speaker saying? key points? a question for the speaker? | | Claude reads the transcript and answers |
 
@@ -62,6 +63,7 @@ flowchart LR
 - **Recorder**: records the system default input in 2-minute segments. It is compiled on your Mac on first use.
 - **Background transcriber**: transcribes each finished segment into `transcript.md`.
 - **Live captions**: a separate streaming transcriber shown in a terminal; confirmed sentences go to `live.md`.
+- **Speakers** (when you ask): the finished segments are joined, the voices in them are told apart, and the speakers are put on the transcript when it is read or exported.
 - **Hook**: when you open a new Claude Code session, Claude is told if a recording is running, was paused or interrupted, or still has segments to transcribe.
 
 ## Languages
@@ -70,6 +72,23 @@ flowchart LR
 - **English only / Chinese only**: the most reliable choice when you know the whole session is in one language. Say "use English", or switch mid-session with `seatmate lang en`.
 
 In auto mode the first ten or so seconds after a language switch (for example, an English talk followed by Chinese Q&A) can be lost. Never lock an English talk to Chinese: it gets translated.
+
+## Speakers
+
+Say **"label the speakers"**, or ask **"who said that?"**, and the transcript reads as a conversation:
+
+```
+## 10:44:25
+
+Speaker A: Shall we start with the budget?
+Speaker B: Yes. I have the numbers here.
+```
+
+- **Voices, not people.** The speakers are told apart on your Mac and get letters. Tell Claude who is who ("A is Ann") and the letters become names, in the export as well. Seatmate keeps no voice profiles: names stay with that one recording, and the next one starts with letters again.
+- **It can be wrong.** Short replies and people talking over each other are the hardest, and a quiet speaker may be merged with another. The transcript says so at the top, and `transcript.md` itself is never changed: `seatmate speakers --remove` takes the speakers off again.
+- **During an event** the speakers cover what is transcribed so far and are provisional: as more is recorded, some lines move to another speaker. Label them once more after you stop; that run has heard everything.
+- The first time, a speaker model of about 11 MB is downloaded after you agree. A recording made before 0.6.0 has to be transcribed again first (`seatmate speakers --retime`).
+- `seatmate speakers --count 3` says how many people speak, when you know.
 
 ## Files
 
@@ -116,6 +135,7 @@ Settings in `config.json`:
 
 - Get the speaker's consent before recording.
 - Audio stays on your Mac unless you export a recording to a cloud-synced folder; nothing is exported unless you ask. When you ask Claude a question, the transcript text it reads is sent to Claude, like any other conversation.
+- Speakers are told apart on your Mac. No voice profile is kept, and a speaker has a name only when you give one.
 - Closing Claude Code does **not** stop a recording, so a talk is never cut off halfway. The orange microphone indicator stays in the macOS menu bar while recording, and recording stops by itself, with a notification, after 20 minutes of silence or 4 hours. To stop it yourself, say "stop recording" in any session or run `seatmate stop` in a terminal.
 - Your Mac won't idle-sleep while recording, but closing the lid still puts it to sleep and stops the recording.
 
