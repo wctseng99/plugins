@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 (2026-12-21)
+
+- **One setup, one yes.** `/seatmate:setup` (or "set up seatmate", or `seatmate setup`) lists what a Mac still needs before its first recording and, after a single yes, does all of it: installs `ffmpeg`, `whisperkit-cli` and `opencc` with Homebrew, prepares the recorder, downloads the speech model and the speaker model, and records 3 seconds to test the microphone. Before, each tool and each download was a separate question. Run again after a problem, it continues from where it stopped.
+- The microphone test is part of the setup, so macOS asks for microphone access then and not in the first minute of a real event.
+- **Starting without having set up** no longer fails halfway through the questions. Claude checks first and offers the setup; `seatmate start` says in one line what is missing and exits with code 6.
+- **The first recording says what to expect**: live captions after about 30 seconds, the first lines of the transcript after about two minutes, and a few things to ask Claude while it runs.
+- `seatmate doctor` ends with `Ready to record.` or with how many things are left to fix, and `seatmate` without a command points a new user to `seatmate setup`.
+- When Homebrew or the Command Line Tools are missing, the setup says how to install them; it does not install them itself, since that asks for your password.
+- Homebrew's tools are found in `/opt/homebrew/bin` even when that folder is not on `PATH`, as in a Claude Code session that was already open while Homebrew was being installed. Before, they were reported missing until the session was restarted.
+
 ## 0.6.1 (2026-12-21)
 
 - **The `seatmate` terminal command follows plugin updates.** The plugin is installed in a folder named after its version, so a command installed with `seatmate doctor --install-link` went on running the version that created it: after an update, `seatmate stop` in a terminal could be several versions behind the plugin Claude was using. Now, when a new Claude Code session starts, a command that still points at an older version of the installed plugin is moved to the current one.

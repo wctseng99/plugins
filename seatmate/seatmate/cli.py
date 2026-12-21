@@ -29,6 +29,7 @@ STOP_LABELS = {"silence": "stopped automatically (silence)", "max": "stopped aut
                "crashed": "interrupted (the recorder exited)"}
 NO_AUDIO_SECONDS = 5.0
 NO_SPEAKER_MODEL, NO_TIMINGS = 4, 5  # exit codes of `seatmate speakers` that Claude asks the user about
+NOT_SET_UP = 6  # this Mac still needs its first setup: `seatmate setup` says what, and does it after a yes
 
 
 # ---------- helpers ----------
@@ -114,13 +115,12 @@ def cmd_start(args) -> int:
         return 1
     whisper = os.environ.get("SEATMATE_WHISPER") or "whisperkit-cli"
     missing = [name for name in ("ffmpeg", whisper) if shutil.which(name) is None]
-    if missing:
-        print(f"Missing {', '.join(missing)}. Run seatmate doctor first.")
-        return 1
     model, tokenizer = resolve_model(cfg, Path.home())
-    if model is None:
-        print("No speech model found. Run seatmate doctor first.")
-        return 1
+    if missing or model is None:
+        missing += ["the speech model"] if model is None else []
+        print(f"Seatmate is not set up on this Mac yet (missing: {', '.join(missing)}).")
+        print("Run seatmate setup first: it lists what is needed and installs it after one yes.")
+        return NOT_SET_UP
     device = "test input" if input_args_from_env() is not None else default_input_device()
     if device is None:
         print("No default input device found.")
@@ -157,6 +157,12 @@ def cmd_start(args) -> int:
     print(f"Language: {LANG_LABELS[lang]}")
     print("While recording, the menu bar shows an orange microphone icon.")
     print('To stop: tell Claude "stop recording", or run seatmate stop in a terminal.')
+    if latest is None:
+        minutes = max(1, round(cfg["segment_seconds"] / 60))
+        print(f"First recording: live captions appear after about 30 seconds, and the transcript gets its "
+              f"first lines after about {minutes} minute{'s' if minutes != 1 else ''}.")
+        print('While it runs, ask Claude things like "what are they saying?", "key points so far" '
+              'or "help me write a question".')
     return 0
 
 
@@ -292,14 +298,18 @@ def cmd_lang(args) -> int:
     return 0
 
 
+def _show_recordings_folder(cfg: dict, home: Path) -> None:
+    print(f"Recordings folder: {recordings_dir(cfg, home)}")
+    if not recordings_chosen(cfg):
+        print("Not chosen yet: this is the default. Keep it with seatmate folder --default, "
+              "or choose another with seatmate folder <path>.")
+
+
 def cmd_folder(args) -> int:
     cfg = load_config()
     home = Path.home()
     if args.path is None and not args.default:
-        print(f"Recordings folder: {recordings_dir(cfg, home)}")
-        if not recordings_chosen(cfg):
-            print("Not chosen yet: this is the default. Keep it with seatmate folder --default, "
-                  "or choose another with seatmate folder <path>.")
+        _show_recordings_folder(cfg, home)
         return 0
     if args.default and args.path is not None:
         print("Give either a path or --default, not both.")
@@ -607,7 +617,7 @@ def cmd_captions(args) -> int:
 def cmd_open_captions(args) -> int:
     import subprocess
     from seatmate.captions import open_captions_script
-    r = subprocess.run(["osascript", "-e", open_captions_script(str(CLI_PATH))],
+    r = subprocess.run(["osascript", "-e", open_captions_script(str(CLI_PATH), os.environ.get("SEATMATE_HOME"))],
                        capture_output=True, text=True)
     if r.returncode != 0:
         print(f"Could not open a Terminal window: {r.stderr.strip()}")
@@ -631,7 +641,7 @@ def cmd_doctor(args) -> int:
     device = default_input_device()
     try:
         memsize = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout)
-    except ValueError:
+    except (ValueError, OSError):
         memsize = 0
     checks = [doctor.check_arch(platform.machine()), doctor.check_brew(), *doctor.check_tools(),
               doctor.check_recorder(), doctor.check_model(cfg, Path.home()), doctor.check_device(device),
@@ -651,7 +661,54 @@ def cmd_doctor(args) -> int:
         print(f"{'✓' if c.ok else '✗'} {c.message}")
         if not c.ok and c.fix:
             print(f"  → {c.fix}")
-    return 1 if any(c.required and not c.ok for c in checks) else 0
+    failed = sum(1 for c in checks if c.required and not c.ok)
+    if failed:
+        print(f"Not ready yet: {failed} to fix. seatmate setup does what it can of this in one go.")
+        return 1
+    print("Ready to record.")
+    return 0
+
+
+def cmd_setup(args) -> int:
+    import platform
+    from seatmate import doctor, firstrun
+    arch = doctor.check_arch(platform.machine())
+    if not arch.ok:
+        print(arch.message)
+        return 1
+    cfg, home = load_config(), Path.home()
+    steps = firstrun.plan(cfg, home, mic_test=not args.no_mic_test)
+    no_brew = firstrun.needs_homebrew()
+    go = args.yes and not no_brew
+    if not go:
+        if not any(step.needed for step in steps):
+            print("Seatmate is ready to record.")
+            _show_recordings_folder(cfg, home)
+            return 0
+        print("Seatmate is not set up on this Mac yet.")
+        if no_brew:
+            print("First install Homebrew yourself, in a terminal (it asks for your password):")
+            print(f"  {doctor.BREW_INSTALL}")
+        print("After that, setting it up will:" if no_brew else "Setting it up will:")
+        for i, step in enumerate(steps, 1):
+            print(f"  {i}. {step.text}")
+        print(f"It usually takes {firstrun.DURATION}. Everything stays on this Mac.")
+        if no_brew:
+            print("When Homebrew is installed, run seatmate setup again.")
+        elif sys.stdin.isatty() and sys.stdout.isatty():
+            try:
+                go = input("Go ahead? [y/N] ").strip().lower() in ("y", "yes")
+            except (EOFError, KeyboardInterrupt):
+                print()
+        if not go:
+            if not no_brew:
+                print("To go ahead: seatmate setup --yes")
+            _show_recordings_folder(cfg, home)
+            return NOT_SET_UP
+    if not steps:
+        print(firstrun.READY)
+        return 0
+    return firstrun.run(steps)
 
 
 def cmd_transcribe(args) -> int:
@@ -677,7 +734,8 @@ def _speaker_count(value: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="seatmate", description="Record a meeting, lecture or talk, show live captions and write a transcript to discuss with Claude")
+    parser = argparse.ArgumentParser(prog="seatmate", description="Record a meeting, lecture or talk, show live captions and write a transcript to discuss with Claude",
+                                     epilog="First time? Run: seatmate setup")
     parser.add_argument("--version", action="version", version=f"seatmate {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
@@ -712,7 +770,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("mode", choices=LANG_MODES)
     p.set_defaults(func=cmd_lang)
 
-    p = sub.add_parser("doctor", help="check your setup (run this first)")
+    p = sub.add_parser("setup", help="get this Mac ready for its first recording (run this first)")
+    p.add_argument("--yes", action="store_true", help="do it without asking: install what is missing and download the models")
+    p.add_argument("--no-mic-test", action="store_true", help="skip the 3-second microphone test")
+    p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("doctor", help="check each part of your setup")
     p.add_argument("--mic-test", action="store_true", help="record 3 seconds to test the microphone")
     p.add_argument("--download-model", action="store_true", help="download the speech model (about 1.5 GB)")
     p.add_argument("--install-link", action="store_true", help="install the seatmate command in Homebrew's bin")
@@ -763,7 +826,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def use_homebrew() -> None:
+    """Let this process and the ones it starts find Homebrew's tools.
+
+    On Apple silicon Homebrew lives in /opt/homebrew. A session that was open while Homebrew was being
+    installed, and an app that does not read the shell's settings, do not have it on PATH: the tools
+    would be reported missing right after the user installed them.
+    """
+    folder = os.environ.get("SEATMATE_BREW_BIN") or "/opt/homebrew/bin"
+    parts = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+    if folder not in parts and os.path.isdir(folder):
+        os.environ["PATH"] = os.pathsep.join(parts + [folder])
+
+
 def main(argv: Optional[list] = None) -> int:
+    use_homebrew()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

@@ -1,6 +1,6 @@
 ---
 name: seatmate
-description: A companion for meetings, seminars, lectures and talks. Discuss what is being said with the user while the event is still going on. Records on an Apple silicon Mac, shows live captions, keeps a transcript and answers from it. Use when the user says start recording, record this talk, pause recording, resume recording, stop recording, live captions, open captions, what is the speaker saying, key points so far, help me write a question, summarize the talk, or the same in Chinese such as 「開始錄音」「暫停錄音」「繼續錄音」「結束錄音」「即時字幕」「打開字幕」「現在在講什麼」「剛剛的重點」「幫我想問題」「整理摘要」「研討會摘要」. Also exports a finished recording as one audio file and a tidy transcript, for example to a team's shared folder: use when the user says export the recording, save it to the shared folder, or 「匯出錄音」「匯出逐字稿」「上傳到雲端硬碟」. Also tells the speakers apart and names them on the transcript: use when the user asks who said something, says label the speakers or name the speakers, or 「誰說的」「標示講者」「分辨講者」.
+description: A companion for meetings, seminars, lectures and talks. Discuss what is being said with the user while the event is still going on. Records on an Apple silicon Mac, shows live captions, keeps a transcript and answers from it. Use when the user says set up seatmate, check seatmate, start recording, record this talk, pause recording, resume recording, stop recording, live captions, open captions, what is the speaker saying, key points so far, help me write a question, summarize the talk, or the same in Chinese such as 「設定 seatmate」「檢查 seatmate」「開始錄音」「暫停錄音」「繼續錄音」「結束錄音」「即時字幕」「打開字幕」「現在在講什麼」「剛剛的重點」「幫我想問題」「整理摘要」「研討會摘要」. Also exports a finished recording as one audio file and a tidy transcript, for example to a team's shared folder: use when the user says export the recording, save it to the shared folder, or 「匯出錄音」「匯出逐字稿」「上傳到雲端硬碟」. Also tells the speakers apart and names them on the transcript: use when the user asks who said something, says label the speakers or name the speakers, or 「誰說的」「標示講者」「分辨講者」.
 ---
 
 # seatmate: listen along and discuss live
@@ -11,16 +11,16 @@ You are the companion in the next seat. During an event (a meeting, seminar, lec
 "${CLAUDE_SKILL_DIR}/../../bin/seatmate" <subcommand>
 ```
 
-The command prints English. Reply in the user's language. On first use, or when any command fails, follow [references/setup.md](references/setup.md).
+The command prints English. Reply in the user's language. On first use, when the user asks to set up or check seatmate, or when any command fails, follow [references/setup.md](references/setup.md).
 
 ## Start recording
 
-1. Remind the user first: **get the speakers' consent before recording.**
-2. Ask for the event name and the language: auto (default), English only or Chinese only. Do not ask for what the user already said. Run `seatmate folder` as well: when it says `Not chosen yet`, follow "Where recordings are saved" in setup.md.
+1. Run `seatmate setup` first: it says whether this Mac is ready and where recordings are saved. Exit code 6: it is not set up yet, so follow "First setup" in setup.md before anything else. `Not chosen yet`: follow "Where recordings are saved" in setup.md.
+2. Remind the user: **get the speakers' consent before recording.** Ask for the event name and the language: auto (default), English only or Chinese only. Do not ask for what the user already said.
 3. Run `seatmate start "<name>" --lang <auto|en|zh>`. It saves in the recordings folder; add `--here` only when the user wants this recording in the current folder.
-4. Exit code 3: the folder is cloud-synced or inside a git repository. Relay the warning and ask whether to continue or use another folder (`seatmate folder "<path>"`); rerun with `--accept-location` only if the user agrees. Exit code 1: relay the error and follow setup.md.
+4. Exit code 3: the folder is cloud-synced or inside a git repository. Relay the warning and ask whether to continue or use another folder (`seatmate folder "<path>"`); rerun with `--accept-location` only if the user agrees. Exit code 6: follow "First setup" in setup.md. Exit code 1: relay the error and follow setup.md.
 5. Open live captions. If you have a tool that runs commands in the Claude desktop app's terminal pane, open a new tab named "Live captions", run `seatmate captions` there and show the pane. Otherwise run `seatmate open-captions` (opens a new Terminal window). Captions start after about 20 to 30 seconds.
-6. Tell the user: the folder and the input device; the **orange microphone indicator** stays in the menu bar while recording; to stop, say "stop recording" or run `seatmate stop` in a terminal; when the whole event is in one language, locking it with `seatmate lang en` or `zh` is the most reliable.
+6. Tell the user: the folder and the input device; the **orange microphone indicator** stays in the menu bar while recording; to stop, say "stop recording" or run `seatmate stop` in a terminal; when the whole event is in one language, locking it with `seatmate lang en` or `zh` is the most reliable. When the output has a line starting with `First recording`, this is the user's first one: pass on that line and the next, and keep the rest to two or three lines.
 
 ## Pause, resume, stop, switch language
 

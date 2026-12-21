@@ -13,7 +13,7 @@ from typing import Callable, Optional
 
 from seatmate.models import resolve_model
 from seatmate.paths import recordings_chosen, recordings_dir, save_config
-from seatmate.recorder import build_recorder, recorder_bin_dir, swift_recorder_cmd
+from seatmate.recorder import build_recorder, recorder_bin_dir, recording_cmd
 from seatmate.transcriber import mean_volume_db
 
 Check = namedtuple("Check", "key ok required message fix")
@@ -81,7 +81,7 @@ def check_recordings(cfg: dict, home: Path) -> Check:
 
 def _record_sample(seconds: int) -> Path:
     out = Path(tempfile.mkdtemp(prefix="seatmate-mic-"))
-    p = subprocess.Popen(swift_recorder_cmd(build_recorder(recorder_bin_dir()), out, 3600),
+    p = subprocess.Popen(recording_cmd(out, 3600),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(seconds)
     p.send_signal(signal.SIGINT)
@@ -119,7 +119,8 @@ def _find_model_folder(dest: Path, model: str) -> Optional[Path]:
     return None
 
 
-def download_model(dest: Path, model: str = "large-v3-v20240930") -> int:
+def download_model(dest: Path, model: str = "large-v3-v20240930", out=None) -> int:
+    """Download the speech model into `dest`. `out`: a file for the progress, instead of this terminal."""
     dest.mkdir(parents=True, exist_ok=True)
     wav = dest / "silence.wav"
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
@@ -128,7 +129,8 @@ def download_model(dest: Path, model: str = "large-v3-v20240930") -> int:
     try:
         r = subprocess.run([exe, "transcribe", "--model", model, "--model-prefix", "openai",
                             "--download-model-path", str(dest), "--download-tokenizer-path", str(dest),
-                            "--audio-path", str(wav)])
+                            "--audio-path", str(wav)],
+                           stdout=out, stderr=subprocess.STDOUT if out is not None else None)
     finally:
         wav.unlink(missing_ok=True)
     if r.returncode != 0:

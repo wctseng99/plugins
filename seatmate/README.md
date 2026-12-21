@@ -25,16 +25,17 @@ See the [marketplace README](../README.md#install) for updates and auto-update.
 
 ## Get started
 
-1. **Set up before your first event.** In Claude Code, say **"check seatmate"** (or 「檢查 seatmate」). Claude checks your setup, installs what is missing after asking you, and asks where recordings should be saved. On a new Mac this takes a while, so do it ahead of time, not when the talk is about to start.
-2. At the event, say **"start recording"** (or 「開始錄音」). Claude reminds you to get the speaker's consent, asks for a name and opens live captions.
-3. Ask questions whenever you like. Say **"stop recording"** when it's over, then **"summarize"**.
+1. **Set up once, before your first event.** In Claude Code, run **`/seatmate:setup`** (or say "set up seatmate", 「設定 seatmate」). Claude lists what your Mac still needs, you say yes once, and it installs everything, tests the microphone and asks where recordings should be saved. It usually takes 5 to 15 minutes, most of it downloading, so do it ahead of time, not when the talk is about to start.
+2. At the event, say **"start recording"** (or 「開始錄音」). Claude reminds you to get the speaker's consent, asks for a name and opens live captions. Captions appear after about 30 seconds, and the transcript gets its first lines after about two minutes.
+3. Ask whenever you like: "what are they saying?", "key points so far", "help me write a question". Say **"stop recording"** when it's over, then **"summarize"**.
 
-The setup needs `ffmpeg`, `whisperkit-cli` and `opencc` (from Homebrew), the Xcode Command Line Tools, and a speech model of about 1.5 GB, which is reused from MacWhisper if you already have it there.
+The setup installs `ffmpeg`, `whisperkit-cli` and `opencc` with [Homebrew](https://brew.sh) and downloads a speech model of about 1.5 GB (reused from MacWhisper if you already have it there) and a small model that tells speakers apart. It needs Homebrew and the Xcode Command Line Tools; when one of them is missing, it says how to install it. If you start recording without having set up, Claude offers the setup first.
 
 ## Usage
 
 | Say | Slash command | What happens |
 |:----|:--------------|:-------------|
+| set up seatmate | `/seatmate:setup` | Says what your Mac still needs, installs it after one yes, tests the microphone |
 | start recording | `/seatmate:start <name>` | Consent reminder, start recording, open live captions |
 | pause / resume | `/seatmate:pause`, `/seatmate:resume` | Pause; finished segments keep transcribing. Resume continues in the same folder |
 | stop recording | `/seatmate:stop` | Stop and wait for the transcript to finish |
@@ -87,7 +88,7 @@ Speaker B: Yes. I have the numbers here.
 - **Voices, not people.** The speakers are told apart on your Mac and get letters. Tell Claude who is who ("A is Ann") and the letters become names, in the export as well. Seatmate keeps no voice profiles: names stay with that one recording, and the next one starts with letters again.
 - **It can be wrong.** Short replies and people talking over each other are the hardest, and a quiet speaker may be merged with another. The transcript says so at the top, and `transcript.md` itself is never changed: `seatmate speakers --remove` takes the speakers off again.
 - **During an event** the speakers cover what is transcribed so far and are provisional: as more is recorded, some lines move to another speaker. Label them once more after you stop; that run has heard everything.
-- The first time, a speaker model of about 11 MB is downloaded after you agree. A recording made before 0.6.0 has to be transcribed again first (`seatmate speakers --retime`).
+- The speaker model (about 11 MB) comes with the setup. If you set up before 0.7.0, it is downloaded the first time, after you agree. A recording made before 0.6.0 has to be transcribed again first (`seatmate speakers --retime`).
 - `seatmate speakers --count 3` says how many people speak, when you know.
 
 ## Files
@@ -144,6 +145,7 @@ Settings in `config.json`:
 - **No sound recorded**: allow the app you're using (Terminal, iTerm, Claude, VS Code; each needs it once) in System Settings → Privacy & Security → Microphone.
 - **It's using your iPhone's microphone**: Seatmate uses the system default input. Switch it in Control Center or System Settings → Sound → Input.
 - **Slow on an 8 GB Mac**: transcription and live captions run two large models at once. Close the live captions when you don't need them, or point `model_path` and `tokenizer_path` in `config.json` to a smaller WhisperKit model.
+- **A dialog offers to install the command line developer tools**: click Install and wait until it has finished; Seatmate needs them. Then run `/seatmate:setup` again.
 - **Anything else**: ask Claude to "check seatmate"; it runs `seatmate doctor` and explains what it finds.
 
 ## Uninstall

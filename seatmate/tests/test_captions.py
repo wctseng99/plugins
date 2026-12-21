@@ -128,6 +128,9 @@ class SmallPiecesTest(unittest.TestCase):
     def test_open_captions_script_quotes_path(self):
         script = open_captions_script("/a b/it's \"q\"/seatmate")
         self.assertIn('tell application "Terminal"', script)
+        self.assertNotIn("SEATMATE_HOME", script)
+        with_home = open_captions_script("/x/seatmate", "/tmp/a b/settings")
+        self.assertIn("SEATMATE_HOME='/tmp/a b/settings' /x/seatmate captions", with_home)
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run(["osacompile", "-e", script, "-o", str(Path(d) / "x.scpt")],
                                capture_output=True, text=True)

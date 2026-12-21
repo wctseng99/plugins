@@ -1,8 +1,20 @@
 # First use and troubleshooting
 
+## First setup
+
+Run `seatmate setup`. It prints `Seatmate is ready to record.` when there is nothing to do. Otherwise it exits with code 6 and lists what this Mac still needs. The list differs from Mac to Mac: it can have tools from Homebrew, a speech model of about 1.5 GB (left out when MacWhisper already has it), a small speaker model and a 3-second microphone test.
+
+- **Ask once.** Tell the user the steps it printed, and only those, in a few plain lines, with the sizes it gave and that it usually takes 5 to 15 minutes, and ask whether to go ahead. One yes covers every step: do not ask again for each tool or download.
+- **On a yes**, say that macOS may ask to allow microphone access near the end and that they should click Allow, then run `seatmate setup --yes` in the background. While it runs, ask where recordings should be saved (below) and, when the user was about to record, the event name and the language.
+- **When it ends**, read its last lines. `Seatmate is ready to record.`: say so, and start the recording when that is what the user wanted. Otherwise tell the user the one thing that is left; once they have done it, run `seatmate setup --yes` again, which continues from where it stopped.
+- **It says to install Homebrew first**: give the user the command it printed and ask them to run it in a terminal themselves (it asks for their password). Do not install it for them. Then run `seatmate setup` again.
+- **The command itself fails with `xcode-select: note: No developer tools were found`**: macOS is showing a dialog that offers to install the Command Line Tools. Ask the user to click Install, wait until it has finished, then try again.
+- **The talk is starting now**: say plainly that the first minutes will be missed, because recording cannot start before the setup is done, and begin the setup at once.
+- Do not bring up the terminal command or exporting during first setup. When it is done, say in one or two lines what to say next: "start recording" at the event, and that you can answer questions about what is being said while it runs.
+
 ## Check the setup
 
-Run `seatmate doctor`, tell the user each result briefly, then handle what failed:
+When the user asks to check seatmate, or something that worked has stopped working, run `seatmate doctor`, tell the user each result briefly, then handle what failed. `seatmate setup --yes` does the installs and downloads in one go; the single commands are:
 
 - **Missing tools** (ffmpeg, whisperkit-cli, opencc): name them, and run `brew install <name>` only after the user agrees.
 - **No Homebrew**: give the user the install command that doctor printed and ask them to run it in a terminal themselves (it asks for their password). Do not install it for them.
