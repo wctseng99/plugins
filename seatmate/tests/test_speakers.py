@@ -159,9 +159,9 @@ class ExportWithSpeakersTest(unittest.TestCase):
         self.assertEqual((mixed[0].text, mixed[1].turns), ("Done. And the", [["A", "rest."]]))
 
     def test_corrections_reach_what_each_speaker_said(self):
-        items = [Section("10:00:00", turns=[["A", "Edeka said"], ["B", "Edeka agreed"]]), Divider("note"), Section("10:02:00", "Edeka")]
-        self.assertEqual(export.apply_fixes(items, [("Edeka", "Etica")]), [("Edeka", "Etica", 3)])
-        self.assertEqual(items[0].turns, [["A", "Etica said"], ["B", "Etica agreed"]])
+        items = [Section("10:00:00", turns=[["A", "Acmi said"], ["B", "Acmi agreed"]]), Divider("note"), Section("10:02:00", "Acmi")]
+        self.assertEqual(export.apply_fixes(items, [("Acmi", "Acme")]), [("Acmi", "Acme", 3)])
+        self.assertEqual(items[0].turns, [["A", "Acme said"], ["B", "Acme agreed"]])
 
     def test_the_exported_transcript_shows_who_said_what(self):
         seg = Segment(Path("seg_20260115_104400.wav"), datetime(2026, 1, 15, 10, 44), 0.0, 120.0)

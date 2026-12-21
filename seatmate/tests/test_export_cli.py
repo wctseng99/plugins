@@ -15,7 +15,7 @@ TRANSCRIPT = """# Weekly seminar transcript (automatic, 2026-01-15)
 
 ## 10:44:00
 
-Edeka opened the talk. And the second
+Acmi opened the talk. And the second
 
 ## 10:44:02
 
@@ -121,18 +121,18 @@ class ExportCommandTest(ExportCliCase):
 
     def test_corrections_come_from_standard_input(self):
         self.make_event()
-        r = self.cli("export", "--to", str(self.shared), "--fixes", stdin="Edeka => Etica\nNobody => Somebody\n")
+        r = self.cli("export", "--to", str(self.shared), "--fixes", stdin="Acmi => Acme\nNobody => Somebody\n")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("Corrected: Edeka → Etica (1)", r.stdout)
+        self.assertIn("Corrected: Acmi → Acme (1)", r.stdout)
         self.assertIn("Not found, so not corrected: Nobody", r.stdout)
         text = (self.shared / "2026-01-15_weekly-seminar" / "transcript.txt").read_text(encoding="utf-8")
-        self.assertIn("Etica opened the talk.", text)
+        self.assertIn("Acme opened the talk.", text)
         self.assertIn("And the second point needs more data.", text)
-        self.assertIn("Corrected terms: Edeka → Etica (1)", text)
+        self.assertIn("Corrected terms: Acmi → Acme (1)", text)
 
     def test_corrections_that_cannot_be_read_stop_the_export(self):
         self.make_event()
-        r = self.cli("export", "--to", str(self.shared), "--fixes", stdin="Edeka -> Etica\n")
+        r = self.cli("export", "--to", str(self.shared), "--fixes", stdin="Acmi -> Acme\n")
         self.assertEqual(r.returncode, 1)
         self.assertIn("The corrections were not understood: line 1", r.stdout)
         self.assertEqual(list(self.shared.iterdir()), [])
