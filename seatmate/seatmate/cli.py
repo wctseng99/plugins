@@ -679,20 +679,29 @@ def cmd_setup(args) -> int:
     cfg, home = load_config(), Path.home()
     steps = firstrun.plan(cfg, home, mic_test=not args.no_mic_test)
     no_brew = firstrun.needs_homebrew()
+    needed = any(step.needed for step in steps)
+    # This Mac can record, but the setup never ran to its end here: the microphone has not been tried,
+    # so macOS would ask for access in the first seconds of a real recording.
+    unfinished = not needed and not args.no_mic_test and not firstrun.mic_checked()
     go = args.yes and not no_brew
     if not go:
-        if not any(step.needed for step in steps):
+        if not needed and not unfinished:
             print("Seatmate is ready to record.")
             _show_recordings_folder(cfg, home)
             return 0
-        print("Seatmate is not set up on this Mac yet.")
-        if no_brew:
-            print("First install Homebrew yourself, in a terminal (it asks for your password):")
-            print(f"  {doctor.BREW_INSTALL}")
-        print("After that, setting it up will:" if no_brew else "Setting it up will:")
+        if needed:
+            print("Seatmate is not set up on this Mac yet.")
+            if no_brew:
+                print("First install Homebrew yourself, in a terminal (it asks for your password):")
+                print(f"  {doctor.BREW_INSTALL}")
+            print("After that, setting it up will:" if no_brew else "Setting it up will:")
+        else:
+            print("Seatmate is ready to record.")
+            print("The first setup has not been finished on this Mac. Finishing it will:")
         for i, step in enumerate(steps, 1):
             print(f"  {i}. {step.text}")
-        print(f"It usually takes {firstrun.DURATION}. Everything stays on this Mac.")
+        if needed:
+            print(f"It usually takes {firstrun.DURATION}. Everything stays on this Mac.")
         if no_brew:
             print("When Homebrew is installed, run seatmate setup again.")
         elif sys.stdin.isatty() and sys.stdout.isatty():
@@ -704,7 +713,7 @@ def cmd_setup(args) -> int:
             if not no_brew:
                 print("To go ahead: seatmate setup --yes")
             _show_recordings_folder(cfg, home)
-            return NOT_SET_UP
+            return NOT_SET_UP if needed else 0
     if not steps:
         print(firstrun.READY)
         return 0

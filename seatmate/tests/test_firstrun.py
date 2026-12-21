@@ -15,7 +15,7 @@ from seatmate.models import MODEL_DIR_NAME
 from seatmate.paths import save_config
 from seatmate.recorder import recorder_bin_dir, recorder_path
 from seatmate.speakers import MODEL_FOLDER, MODEL_PARTS
-from tests.helpers import CLI_BIN, temp_home
+from tests.helpers import CLI_BIN, make_wav, temp_home
 
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"  # a Mac with nothing from Homebrew
 
@@ -102,11 +102,13 @@ class MicStepTest(unittest.TestCase):
         with temp_home() as home, tempfile.TemporaryDirectory() as d, \
                 mock.patch.object(firstrun, "missing_tools", return_value=[]), \
                 mock.patch.object(firstrun, "default_input_device", return_value="Built-in Microphone"), \
-                mock.patch.object(doctor, "mic_level_check", return_value=check), \
+                mock.patch.object(doctor, "mic_level_check", return_value=check) as level, \
                 mock.patch.object(Path, "home", return_value=Path(d)), \
                 mock.patch("builtins.print") as out:
             make_ready(home, Path(d))
             code = firstrun.run([firstrun.Step("mic", "Record 3 seconds", False)])
+            self.checked = firstrun.mic_checked()
+        self.assertEqual(level.call_args.kwargs["wait"], 30)  # time to answer macOS's access dialog
         return code, "\n".join(" ".join(str(a) for a in call.args) for call in out.call_args_list)
 
     def test_sound(self):
@@ -114,6 +116,7 @@ class MicStepTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("picking up sound", text)
         self.assertIn(firstrun.READY, text)
+        self.assertTrue(self.checked)
 
     def test_no_sound(self):
         code, text = self.run_mic(doctor.Check("mic", False, True, "Microphone is picking up almost no sound",
@@ -123,6 +126,14 @@ class MicStepTest(unittest.TestCase):
         self.assertIn("Almost ready", text)
         self.assertIn("seatmate setup --yes again", text)
         self.assertNotIn(firstrun.READY, text)
+        self.assertFalse(self.checked)
+
+    def test_while_it_waits_it_says_what_to_do(self):
+        with mock.patch("builtins.print") as out:
+            firstrun._still_listening()
+        said = out.call_args.args[0]
+        self.assertIn("click Allow", said)
+        self.assertIn("up to 30 seconds", said)
 
 
 class SetupCommandTest(unittest.TestCase):
@@ -200,13 +211,39 @@ class SetupCommandTest(unittest.TestCase):
         self.assertTrue(Path(cfg["model_path"]).is_dir())
         self.assertTrue((self.home / "models" / MODEL_FOLDER / "speaker_segmenter").is_dir())
         # afterwards there is nothing left to do, and the tools are not installed twice
-        r = self.cli("setup", env=env)
+        r = self.cli("setup", "--no-mic-test", env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[0], "Seatmate is ready to record.")
         self.assertIn("Recordings folder:", r.stdout)
+        self.assertNotIn("has not been finished", r.stdout)
         r = self.cli("setup", "--yes", "--no-mic-test", env=env)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, firstrun.READY))
         self.assertEqual(len(self.brew_calls()), 1)
+
+    def test_a_mac_that_can_record_is_still_offered_the_microphone_test(self):
+        """Tools and a speech model are there, but the setup never tried the microphone on this Mac."""
+        env = self.with_brew()
+        self.assertEqual(self.cli("setup", "--yes", "--no-mic-test", env=env).returncode, 0)
+        shutil.rmtree(self.home / "models" / MODEL_FOLDER)
+        r = self.cli("setup", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)  # it can record: nothing holds a recording up
+        lines = r.stdout.splitlines()
+        self.assertEqual(lines[:2], ["Seatmate is ready to record.",
+                                     "The first setup has not been finished on this Mac. Finishing it will:"])
+        self.assertIn("  1. Download the model that tells speakers apart (about 11 MB)", lines)
+        self.assertIn("  2. Record 3 seconds to test the microphone", r.stdout)
+        self.assertIn("To go ahead: seatmate setup --yes", lines)
+        self.assertIn("Recordings folder:", r.stdout)
+        for must_not in ("not set up", "5 to 15 minutes", "Homebrew"):
+            self.assertNotIn(must_not, r.stdout)
+        self.assertFalse((self.home / "models" / MODEL_FOLDER).exists())  # the plan changes nothing
+        # once a recording has been started here, macOS has asked: nothing is offered at each start
+        (self.home / "active").write_text(str(self.tmp / "2026-01-05_demo"))
+        r = self.cli("setup", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], "Seatmate is ready to record.")
+        self.assertNotIn("has not been finished", r.stdout)
+        self.assertNotIn("To go ahead", r.stdout)
 
     def test_homebrew_that_is_not_on_the_path_yet(self):
         """Right after Homebrew is installed, the session that is already open does not have it on PATH."""
@@ -231,8 +268,38 @@ class SetupCommandTest(unittest.TestCase):
         r = self.cli("setup", "--yes", env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("Microphone (test input) is picking up sound", r.stdout)
+        self.assertNotIn("No sound yet", r.stdout)
         self.assertEqual(r.stdout.strip().splitlines()[-1], firstrun.READY)
         self.assertEqual(self.brew_calls(), ["install whisperkit-cli opencc"])
+        # the microphone has been tried, so the setup is finished
+        r = self.cli("setup", env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("has not been finished", r.stdout)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg for the test input")
+    def test_the_microphone_step_waits_for_microphone_access(self):
+        """No sound at first, as while macOS asks for microphone access; sound once the user has allowed it."""
+        heard = self.tmp / "heard.wav"
+        make_wav(heard, 2, "silence")
+        tone = make_wav(self.tmp / "tone.wav", 2)
+        env = self.with_brew(SEATMATE_FFMPEG_INPUT=f"-re -stream_loop -1 -i {heard}")
+        os.symlink(shutil.which("ffmpeg"), self.bin / "ffmpeg")
+        self.assertEqual(self.cli("setup", "--yes", "--no-mic-test", env=env).returncode, 0)
+        p = subprocess.Popen([CLI_BIN, "setup", "--yes"], env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(p.kill)
+        said = ""
+        for line in p.stdout:
+            said += line
+            if "No sound yet" in line:
+                os.replace(tone, heard)  # the user clicks Allow
+                break
+        said += p.communicate(timeout=120)[0]
+        self.assertEqual(p.returncode, 0, said)
+        self.assertIn("click Allow", said)
+        self.assertIn("Microphone (test input) is picking up sound", said)
+        self.assertEqual(said.strip().splitlines()[-1], firstrun.READY)
+        self.assertTrue((self.home / "mic-ok").exists())
 
     def test_homebrew_fails(self):
         r = self.cli("setup", "--yes", "--no-mic-test", env=self.with_brew(FAKE_BREW_FAIL="1"))

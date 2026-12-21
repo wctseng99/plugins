@@ -20,6 +20,9 @@ Check = namedtuple("Check", "key ok required message fix")
 
 BREW_INSTALL = '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
 TOOLS = ("ffmpeg", "whisperkit-cli", "opencc")
+SOUND_DB = -60.0  # a sample whose mean volume is above this has sound in it
+MIC_WAIT_SECONDS = 30  # how long the setup's microphone test waits for an answer to macOS's access dialog
+NO_ACCESS = 3  # the recorder's exit code when microphone access is switched off for the app
 
 
 def check_arch(machine: str) -> Check:
@@ -79,24 +82,67 @@ def check_recordings(cfg: dict, home: Path) -> Check:
     return Check("recordings", True, False, message, "")
 
 
-def _record_sample(seconds: int) -> Path:
+def _stop(p: subprocess.Popen) -> None:
+    """End a recorder so that it closes its file; kill it when it does not end."""
+    if p.poll() is not None:
+        return
+    p.send_signal(signal.SIGINT)
+    try:
+        p.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+
+
+def _record_sample(seconds: int) -> Optional[Path]:
+    """Record the microphone for `seconds`. Returns the file, which is not there when nothing came in.
+
+    None when microphone access is switched off for the app: macOS does not ask again, so trying again is no use.
+    """
     out = Path(tempfile.mkdtemp(prefix="seatmate-mic-"))
     p = subprocess.Popen(recording_cmd(out, 3600),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(seconds)
-    p.send_signal(signal.SIGINT)
-    p.wait(timeout=10)
+    end = time.monotonic() + seconds  # the whole time also when the recorder has ended, so samples in a row do not spin
+    while time.monotonic() < end and p.poll() != NO_ACCESS:
+        time.sleep(0.1)
+    if p.poll() == NO_ACCESS:
+        shutil.rmtree(out, ignore_errors=True)
+        return None
+    _stop(p)
     files = sorted(out.glob("seg_*.wav"))
     return files[0] if files else out / "missing.wav"
 
 
-def mic_level_check(device: str, seconds: int = 3,
-                    record: Optional[Callable[[int], Path]] = None) -> Check:
-    wav = (record or _record_sample)(seconds)
+def _volume(wav: Path) -> float:
     db = mean_volume_db(wav)
     if wav.parent.name.startswith("seatmate-mic-"):
         shutil.rmtree(wav.parent, ignore_errors=True)
-    if db > -60:
+    return db
+
+
+def mic_level_check(device: str, seconds: int = 3, record: Optional[Callable[[int], Optional[Path]]] = None,
+                    wait: float = 0, waiting: Optional[Callable[[], None]] = None) -> Check:
+    """Does the microphone pick up sound?
+
+    The first time an app records, macOS asks the user to allow it, and until they answer the recorder gets
+    silence or nothing. One sample is over before they can click. So with `wait`, a sample without sound is
+    followed by more, for up to that many seconds. Each comes from a recorder started anew, in case access
+    given to a running one does not reach it. `waiting` is called once, before the second sample.
+
+    `record` stands in for `_record_sample` in tests.
+    """
+    record = record or _record_sample
+    db, wav = float("-inf"), record(seconds)
+    deadline = time.monotonic() + wait
+    while wav is not None:
+        db = max(db, _volume(wav))
+        if db > SOUND_DB or deadline - time.monotonic() < seconds:
+            break
+        if waiting:
+            waiting()
+            waiting = None
+        wav = record(seconds)
+    if db > SOUND_DB:
         return Check("mic", True, True, f"Microphone ({device}) is picking up sound (mean {db:.1f} dB)", "")
     return Check("mic", False, True,
                  f"Microphone ({device}) is picking up almost no sound (mean {db:.1f} dB). Microphone access may be off, or the wrong microphone is selected.",

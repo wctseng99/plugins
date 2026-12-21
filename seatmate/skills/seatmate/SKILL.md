@@ -15,7 +15,7 @@ The command prints English. Reply in the user's language. On first use, when the
 
 ## Start recording
 
-1. Run `seatmate setup` first: it says whether this Mac is ready and where recordings are saved. Exit code 6: it is not set up yet, so follow "First setup" in setup.md before anything else. `Not chosen yet`: follow "Where recordings are saved" in setup.md.
+1. Run `seatmate setup` first: it says whether this Mac is ready and where recordings are saved. Exit code 6: it is not set up yet, so follow "First setup" in setup.md before anything else. `Not chosen yet`: follow "Where recordings are saved" in setup.md. `The first setup has not been finished`: this Mac can record, so go on, and do what "First setup" says about that line.
 2. Remind the user: **get the speakers' consent before recording.** Ask for the event name and the language: auto (default), English only or Chinese only. Do not ask for what the user already said.
 3. Run `seatmate start "<name>" --lang <auto|en|zh>`. It saves in the recordings folder; add `--here` only when the user wants this recording in the current folder.
 4. Exit code 3: the folder is cloud-synced or inside a git repository. Relay the warning and ask whether to continue or use another folder (`seatmate folder "<path>"`); rerun with `--accept-location` only if the user agrees. Exit code 6: follow "First setup" in setup.md. Exit code 1: relay the error and follow setup.md.

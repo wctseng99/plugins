@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import os
+import shutil
 import stat
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -78,6 +81,47 @@ class ChecksTest(unittest.TestCase):
         with mock.patch("seatmate.doctor.mean_volume_db", return_value=-35.0):
             self.assertTrue(mic_level_check("Mac", record=lambda seconds: Path("/x.wav")).ok)
 
+    def listen(self, volumes, wait, record=None):
+        """Run the check on a clock that only the samples move: (the check, samples taken, times told to wait)."""
+        clock, taken, told = [0.0], [], []
+
+        def sample(seconds):
+            clock[0] += seconds
+            taken.append(seconds)
+            return Path("/x.wav")
+
+        with mock.patch("seatmate.doctor.time.monotonic", side_effect=lambda: clock[0]), \
+                mock.patch("seatmate.doctor.mean_volume_db", side_effect=volumes):
+            c = mic_level_check("Mac", record=record or sample, wait=wait, waiting=lambda: told.append(clock[0]))
+        return c, len(taken), told
+
+    def test_mic_level_waits_for_the_answer_to_the_access_dialog(self):
+        """macOS asks for microphone access during the first sample, and the user allows it a few seconds later."""
+        c, samples, told = self.listen([float("-inf"), -91.0, -30.0, -30.0], wait=30)
+        self.assertTrue(c.ok)
+        self.assertIn("mean -30.0 dB", c.message)
+        self.assertEqual(samples, 3)  # it stops at the first sample with sound
+        self.assertEqual(told, [3.0])  # said once, after the first sample
+
+    def test_mic_level_gives_up_after_the_wait(self):
+        c, samples, told = self.listen(lambda wav: -91.0, wait=30)
+        self.assertFalse(c.ok)
+        self.assertIn("mean -91.0 dB", c.message)
+        self.assertEqual(samples, 11)  # the first, and those that fit in the 30 seconds after it
+        self.assertEqual(len(told), 1)
+
+    def test_mic_level_takes_one_sample_without_a_wait(self):
+        c, samples, told = self.listen(lambda wav: -91.0, wait=0)
+        self.assertFalse(c.ok)
+        self.assertEqual((samples, told), (1, []))
+
+    def test_mic_level_stops_when_access_is_switched_off(self):
+        calls = []
+        c, _, told = self.listen([], wait=30, record=lambda seconds: calls.append(seconds))
+        self.assertFalse(c.ok)
+        self.assertIn("Microphone access may be off", c.message)
+        self.assertEqual((len(calls), told), (1, []))
+
     def test_memory(self):
         small = check_memory(8 * 2**30)
         self.assertTrue(small.ok)
@@ -94,6 +138,51 @@ class ChecksTest(unittest.TestCase):
         c = check_recorder(build=broken)
         self.assertFalse(c.ok)
         self.assertIn("xcode-select --install", c.fix)
+
+
+class RecordSampleTest(unittest.TestCase):
+    """One sample of the microphone test, with a small program in place of the recorder."""
+
+    # Like the recorder: it writes a file and goes on until it is interrupted.
+    RECORDS = ("import os, signal, sys, time\n"
+               "signal.signal(signal.SIGINT, lambda *a: sys.exit(0))\n"
+               "open(os.path.join(sys.argv[1], 'pid'), 'w').write(str(os.getpid()))\n"
+               "open(os.path.join(sys.argv[1], 'seg_1.wav'), 'w').close()\n"
+               "time.sleep(60)\n")
+
+    def sample(self, program, seconds=1):
+        """(the file `_record_sample` returned, the seconds it took, the folder the recorder wrote to)."""
+        folders = []
+
+        def cmd(out, segment_seconds):
+            folders.append(out)
+            self.addCleanup(shutil.rmtree, out, True)
+            return [sys.executable, "-c", program, str(out)]
+
+        started = time.monotonic()
+        with mock.patch("seatmate.doctor.recording_cmd", side_effect=cmd):
+            wav = doctor._record_sample(seconds)
+        return wav, time.monotonic() - started, folders[0]
+
+    def test_the_recorder_is_stopped_after_the_sample(self):
+        wav, took, folder = self.sample(self.RECORDS)
+        self.assertEqual(wav, folder / "seg_1.wav")
+        self.assertTrue(wav.exists())
+        self.assertLess(took, 8)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((folder / "pid").read_text()), 0)
+
+    def test_no_access_ends_the_sample_at_once(self):
+        wav, took, folder = self.sample(f"raise SystemExit({doctor.NO_ACCESS})", seconds=20)
+        self.assertIsNone(wav)
+        self.assertLess(took, 10)
+        self.assertFalse(folder.exists())
+
+    def test_a_recorder_that_ends_for_another_reason_is_a_sample_without_sound(self):
+        wav, took, folder = self.sample("raise SystemExit(1)")
+        self.assertEqual(wav.parent, folder)
+        self.assertFalse(wav.exists())
+        self.assertGreaterEqual(took, 1)  # the whole time, so that samples in a row do not spin
 
 
 class InstallLinkTest(unittest.TestCase):

@@ -16,7 +16,7 @@ from typing import Optional
 
 from seatmate import doctor
 from seatmate.models import own_model_dir, resolve_model
-from seatmate.paths import app_home, load_config
+from seatmate.paths import app_home, get_active, load_config
 from seatmate.recorder import default_input_device, input_args_from_env, recorder_bin_dir, recorder_path
 
 # needed: a recording cannot start without it, so `seatmate setup` reports the Mac as not set up.
@@ -25,6 +25,16 @@ Step = namedtuple("Step", "key text needed")
 DURATION = "5 to 15 minutes, most of it downloading"
 READY = 'Seatmate is ready to record. In Claude Code, say "start recording".'
 LOG_NAME = "setup.log"
+MIC_OK = "mic-ok"  # a file in the settings folder, there once the microphone test has passed
+
+
+def mic_checked() -> bool:
+    """The microphone has been tried on this Mac: its test passed once, or a recording was started.
+
+    Until then macOS may still have to ask for microphone access, and `seatmate setup` goes on offering
+    the test even on a Mac that already has everything a recording needs.
+    """
+    return (app_home() / MIC_OK).exists() or get_active() is not None
 
 
 def missing_tools(which=shutil.which) -> list:
@@ -114,13 +124,21 @@ def _do_speaker_model(step: Step, log: Path) -> Optional[str]:
     return "Not downloaded. This does not stop you from recording: it is offered again when you ask who said what."
 
 
+def _still_listening() -> None:
+    print("      No sound yet. If macOS is asking for microphone access, click Allow: "
+          f"still listening for up to {doctor.MIC_WAIT_SECONDS} seconds.", flush=True)
+
+
 def _do_mic(step: Step, log: Path) -> Optional[str]:
     device = "test input" if input_args_from_env() is not None else default_input_device()
     if not device:
         return "No default input device found. Choose a microphone in System Settings → Sound → Input."
-    check = doctor.mic_level_check(device)
+    check = doctor.mic_level_check(device, wait=doctor.MIC_WAIT_SECONDS, waiting=_still_listening)
     print(f"      {check.message}", flush=True)
-    return None if check.ok else check.fix
+    if not check.ok:
+        return check.fix
+    (app_home() / MIC_OK).write_text("", encoding="utf-8")
+    return None
 
 
 ACTIONS = {"tools": _do_tools, "recorder": _do_recorder, "model": _do_model,

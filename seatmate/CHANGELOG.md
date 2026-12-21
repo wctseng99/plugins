@@ -3,7 +3,8 @@
 ## 0.7.0 (2026-12-21)
 
 - **One setup, one yes.** `/seatmate:setup` (or "set up seatmate", or `seatmate setup`) lists what a Mac still needs before its first recording and, after a single yes, does all of it: installs `ffmpeg`, `whisperkit-cli` and `opencc` with Homebrew, prepares the recorder, downloads the speech model and the speaker model, and records 3 seconds to test the microphone. Before, each tool and each download was a separate question. Run again after a problem, it continues from where it stopped.
-- The microphone test is part of the setup, so macOS asks for microphone access then and not in the first minute of a real event.
+- The microphone test is part of the setup, so macOS asks for microphone access then and not in the first minute of a real event. While that dialog is open the test goes on listening, for up to 30 seconds, so there is time to click Allow.
+- A Mac that already has the tools and a speech model can record, and `seatmate setup` says so. Until its microphone has been tried there (the test has passed, or a recording was started), it also offers to finish the setup: the microphone test and whatever else was never done on that Mac.
 - **Starting without having set up** no longer fails halfway through the questions. Claude checks first and offers the setup; `seatmate start` says in one line what is missing and exits with code 6.
 - **The first recording says what to expect**: live captions after about 30 seconds, the first lines of the transcript after about two minutes, and a few things to ask Claude while it runs.
 - `seatmate doctor` ends with `Ready to record.` or with how many things are left to fix, and `seatmate` without a command points a new user to `seatmate setup`.
