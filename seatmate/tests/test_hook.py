@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ from seatmate.event import create_event, state_dir, update_meta
 from seatmate.hook import hook_message
 from seatmate.paths import set_active
 from seatmate.proc import spawn_detached, stop_pid
-from tests.helpers import CLI_BIN, temp_home
+from tests.helpers import CLI_BIN, PLUGIN, temp_home
 
 HOUR = 3600
 
@@ -112,6 +113,51 @@ class StatusHookCliTest(unittest.TestCase):
             r = self.run_hook()
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         self.assertNotIn("Traceback", r.stderr)
+
+
+class TerminalCommandTest(unittest.TestCase):
+    """The plugin installed twice, as an update leaves it: one folder per version."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name).resolve()
+        self.new = self.install("2.0.0")
+        self.old = self.install("1.9.0")
+        self.brew_bin = self.tmp / "brew" / "bin"
+        self.brew_bin.mkdir(parents=True)
+        self.link = self.brew_bin / "seatmate"
+        self.env = dict(os.environ, PATH=f"{self.brew_bin}:{os.environ['PATH']}")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def install(self, version):
+        root = self.tmp / "store" / "seatmate" / version
+        for part in ("bin", "seatmate"):
+            shutil.copytree(PLUGIN / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
+        return root / "bin" / "seatmate"
+
+    def start_session(self, cli):
+        with temp_home() as home:
+            env = dict(self.env, SEATMATE_HOME=str(home))
+            return subprocess.run([str(cli), "status", "--hook"], env=env, capture_output=True, text=True, timeout=10)
+
+    def test_the_command_follows_the_plugin_to_its_new_version(self):
+        os.symlink(self.old, self.link)
+        r = self.start_session(self.new)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertEqual(os.readlink(self.link), str(self.new))
+
+    def test_a_session_on_the_older_version_does_not_move_it_back(self):
+        os.symlink(self.new, self.link)
+        r = self.start_session(self.old)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertEqual(os.readlink(self.link), str(self.new))
+
+    def test_nothing_is_installed_for_someone_who_has_no_command(self):
+        r = self.start_session(self.new)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertEqual(list(self.brew_bin.iterdir()), [])
 
 
 if __name__ == "__main__":

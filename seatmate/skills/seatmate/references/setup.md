@@ -40,4 +40,4 @@ Every recording gets its own folder inside one recordings folder: by default the
 
 ## Terminal command
 
-Ask whether the user wants to type `seatmate` in any terminal (for example `seatmate stop`). Run `seatmate doctor --install-link` only if they agree.
+Ask whether the user wants to type `seatmate` in any terminal (for example `seatmate stop`). Run `seatmate doctor --install-link` only if they agree. After a plugin update the command moves to the new version by itself when the next session starts; nothing needs to be run again.

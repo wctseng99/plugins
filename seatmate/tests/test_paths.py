@@ -63,7 +63,7 @@ class CliVersionTest(unittest.TestCase):
     def test_cli_version(self):
         r = subprocess.run([CLI_BIN, "--version"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.strip(), "seatmate 0.6.0")
+        self.assertEqual(r.stdout.strip(), "seatmate 0.6.1")
 
     def test_cli_version_via_symlink(self):
         with tempfile.TemporaryDirectory() as d:
@@ -71,7 +71,7 @@ class CliVersionTest(unittest.TestCase):
             os.symlink(CLI_BIN, link)
             r = subprocess.run([str(link), "--version"], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), "seatmate 0.6.0")
+            self.assertEqual(r.stdout.strip(), "seatmate 0.6.1")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-21)
+
+- **The `seatmate` terminal command follows plugin updates.** The plugin is installed in a folder named after its version, so a command installed with `seatmate doctor --install-link` went on running the version that created it: after an update, `seatmate stop` in a terminal could be several versions behind the plugin Claude was using. Now, when a new Claude Code session starts, a command that still points at an older version of the installed plugin is moved to the current one.
+- Only that case is changed. No command is created for someone who never installed one, and a command that belongs to something else, points at another copy of seatmate (a development checkout) or already runs a newer version is left as it is.
+
 ## 0.6.0 (2026-12-21)
 
 - **Who said what.** Say "label the speakers" or ask "who said that?", or use `/seatmate:speakers` or `seatmate speakers`. The voices in the recording are told apart on your Mac, and the transcript reads as a conversation: each line starts with `Speaker A`, `Speaker B` and so on.

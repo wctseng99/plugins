@@ -9,7 +9,8 @@ from unittest import mock
 
 from seatmate import doctor
 from seatmate.doctor import (check_arch, check_device, check_memory, check_model, check_recorder,
-                           check_recordings, check_tools, download_model, install_link, mic_level_check)
+                           check_recordings, check_tools, download_model, install_link, mic_level_check,
+                           refresh_link)
 from seatmate.models import MACWHISPER_MODEL, MACWHISPER_TOKENIZER, resolve_model
 from seatmate.paths import load_config
 from tests.helpers import temp_home
@@ -126,6 +127,82 @@ class InstallLinkUpdateTest(unittest.TestCase):
             os.symlink(other, brew_bin / "seatmate")
             with self.assertRaises(FileExistsError):
                 install_link(target, brew_bin)
+
+
+class RefreshLinkTest(unittest.TestCase):
+    """The installed command after a plugin update: <store>/<version>/bin/seatmate, one folder per version."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.brew_bin = self.tmp / "brew" / "bin"
+        self.brew_bin.mkdir(parents=True)
+        self.link = self.brew_bin / "seatmate"
+        self.old, self.new, self.newer = (self.copy(v) for v in ("1.9.0", "1.10.0", "2.0.0"))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def copy(self, version, store="store"):
+        target = self.tmp / store / version / "bin" / "seatmate"
+        target.parent.mkdir(parents=True)
+        target.write_text("x")
+        return target
+
+    def refresh(self):
+        return refresh_link(self.new, [self.tmp / "no such folder", self.brew_bin])
+
+    def test_a_link_to_an_older_version_moves_to_this_one(self):
+        os.symlink(self.old, self.link)
+        self.assertEqual(self.refresh(), self.link)
+        self.assertEqual(os.readlink(self.link), str(self.new))
+        self.assertEqual([p.name for p in self.brew_bin.iterdir()], ["seatmate"])
+        self.assertIsNone(self.refresh())  # already this version: nothing to do
+
+    def test_a_link_to_a_newer_version_is_not_moved_back(self):
+        os.symlink(self.newer, self.link)
+        self.assertIsNone(self.refresh())
+        self.assertEqual(os.readlink(self.link), str(self.newer))
+
+    def test_a_link_to_a_version_that_is_gone_is_repaired(self):
+        self.newer.unlink()
+        os.symlink(self.newer, self.link)
+        self.assertEqual(self.refresh(), self.link)
+        self.assertEqual(os.readlink(self.link), str(self.new))
+
+    def test_no_command_is_created_when_none_was_installed(self):
+        self.assertIsNone(self.refresh())
+        self.assertFalse(self.link.exists())
+
+    def test_what_is_not_this_plugins_older_version_is_left_alone(self):
+        checkout = self.copy("seatmate", store="projects")  # a development copy, linked on purpose
+        other = self.tmp / "other-tool"
+        other.write_text("y")
+        for target in (checkout, other, Path("../store/1.9.0/bin/seatmate"), self.copy("nightly")):
+            os.symlink(target, self.link)
+            self.assertIsNone(self.refresh(), target)
+            self.assertEqual(os.readlink(self.link), str(target))
+            self.link.unlink()
+        self.link.write_text("someone else's")
+        self.assertIsNone(self.refresh())
+        self.assertEqual(self.link.read_text(), "someone else's")
+
+    def test_a_folder_that_cannot_be_written_changes_nothing(self):
+        os.symlink(self.old, self.link)
+        os.chmod(self.brew_bin, stat.S_IRUSR | stat.S_IXUSR)
+        try:
+            self.assertIsNone(self.refresh())
+            self.assertEqual(os.readlink(self.link), str(self.old))
+        finally:
+            os.chmod(self.brew_bin, stat.S_IRWXU)
+
+    def test_the_folders_to_look_in_need_no_brew_call(self):
+        with mock.patch.dict(os.environ, {"PATH": f"{self.brew_bin}:/usr/bin"}):
+            self.link.write_text("#!/bin/sh\n")
+            os.chmod(self.link, stat.S_IRWXU)
+            self.assertEqual(doctor.link_folders(), [self.brew_bin, Path("/opt/homebrew/bin")])
+        with mock.patch.dict(os.environ, {"PATH": "/usr/bin"}):
+            self.assertEqual(doctor.link_folders(), [Path("/opt/homebrew/bin")])
 
 
 class DownloadModelTest(unittest.TestCase):

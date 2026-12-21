@@ -156,3 +156,53 @@ def install_link(bin_path: Path, brew_bin: Path) -> Path:
         raise FileExistsError(f"{link} already exists and does not point to seatmate")
     os.symlink(bin_path, link)
     return link
+
+
+def link_folders() -> list:
+    """Folders where the seatmate command may have been installed, found without running brew."""
+    found = [shutil.which("seatmate"), shutil.which("brew")]
+    return list(dict.fromkeys([Path(p).parent for p in found if p] + [Path("/opt/homebrew/bin")]))
+
+
+def _version(name: str) -> Optional[tuple]:
+    try:
+        return tuple(int(part) for part in name.split("."))
+    except ValueError:
+        return None
+
+
+def _same_install(a: Path, b: Path) -> bool:
+    """Both are <folder>/<version>/bin/seatmate with the same <folder>: two versions of one installed plugin."""
+    return (a.is_absolute() and b.is_absolute() and len(a.parts) > 3 and len(b.parts) > 3
+            and a.name == b.name and a.parent.name == b.parent.name == "bin" and a.parents[2] == b.parents[2])
+
+
+def refresh_link(bin_path: Path, folders) -> Optional[Path]:
+    """Point an installed seatmate command at this version when it still runs an older one.
+
+    The plugin lives in a folder named after its version, so a command installed by one version goes on
+    running that version after an update. Only that case is changed. A command that is not there, that
+    belongs to something else, that points at another copy (a development checkout) or that already runs
+    a newer version is left as it is. Returns the link that was changed, or None.
+    """
+    for folder in folders:
+        link = Path(folder) / "seatmate"
+        tmp = link.with_name(f".seatmate.{os.getpid()}.tmp")
+        try:
+            if not link.is_symlink():
+                continue
+            current = Path(os.readlink(link))
+            if current == bin_path or not _same_install(current, bin_path):
+                continue
+            old, new = _version(current.parents[1].name), _version(bin_path.parents[1].name)
+            if current.exists() and not (old and new and old < new):
+                continue
+            os.symlink(bin_path, tmp)
+            os.replace(tmp, link)  # in one step: the command is never missing
+            return link
+        except OSError:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+    return None
