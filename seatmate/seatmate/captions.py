@@ -214,8 +214,15 @@ def run_captions(event_dir: Path) -> int:
     return 0
 
 
-def open_captions_script(cli_path: str) -> str:
+def open_captions_script(cli_path: str, home: Optional[str] = None) -> str:
+    """AppleScript that opens live captions in a new Terminal window.
+
+    The new window does not get this process's environment. `home`: a settings folder that was chosen
+    with SEATMATE_HOME, so the captions follow the same recording.
+    """
     command = f"{shlex.quote(cli_path)} captions"
+    if home:
+        command = f"SEATMATE_HOME={shlex.quote(home)} {command}"
     return ('tell application "Terminal"\n'
             '    activate\n'
             f'    do script {applescript_quote(command)}\n'

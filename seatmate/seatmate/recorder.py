@@ -64,14 +64,19 @@ def recorder_bin_dir() -> Path:
     return app_home() / "bin"
 
 
+def recorder_path(dest_dir: Path, source: Path = SWIFT_SOURCE) -> Path:
+    """Where the compiled helper for this version of the source is, or will be."""
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()[:8]
+    return dest_dir / f"seatmate-rec-{digest}"
+
+
 def build_recorder(dest_dir: Path, source: Path = SWIFT_SOURCE) -> Path:
     """Compile the Swift helper once per source version; return the executable."""
-    digest = hashlib.sha256(source.read_bytes()).hexdigest()[:8]
-    exe = dest_dir / f"seatmate-rec-{digest}"
+    exe = recorder_path(dest_dir, source)
     if exe.exists():
         return exe
     dest_dir.mkdir(parents=True, exist_ok=True)
-    tmp = dest_dir / f".seatmate-rec-{digest}.building"
+    tmp = dest_dir / f".{exe.name}.building"
     r = subprocess.run(["swiftc", "-O", str(source), "-o", str(tmp)], capture_output=True, text=True)
     if r.returncode != 0:
         tmp.unlink(missing_ok=True)

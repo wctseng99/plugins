@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.helpers import PLUGIN, REPO
 
-COMMANDS = ("start", "pause", "resume", "stop", "status", "captions", "summary", "export", "speakers")
+COMMANDS = ("setup", "start", "pause", "resume", "stop", "status", "captions", "summary", "export", "speakers")
 
 
 def frontmatter(path: Path) -> dict:
@@ -28,7 +28,8 @@ class PluginLayoutTest(unittest.TestCase):
         fm = frontmatter(skill)
         self.assertEqual(fm["name"], "seatmate")
         for trigger in ("開始錄音", "結束錄音", "即時字幕", "現在在講什麼", "record", "live captions",
-                        "export the recording", "匯出錄音", "label the speakers", "who said", "標示講者"):
+                        "export the recording", "匯出錄音", "label the speakers", "who said", "標示講者",
+                        "set up seatmate", "check seatmate", "設定 seatmate"):
             self.assertIn(trigger, fm["description"])
         text = skill.read_text(encoding="utf-8")
         self.assertIn('"${CLAUDE_SKILL_DIR}/../../bin/seatmate"', text)
@@ -36,7 +37,8 @@ class PluginLayoutTest(unittest.TestCase):
         for must in ("--accept-location", "open-captions", "seatmate status", "orange", "consent", "memory",
                      "references/answering.md", "references/setup.md", "seatmate folder", "Not chosen yet",
                      "--here", "seatmate reveal", "references/exporting.md", "seatmate export-folder",
-                     "references/speakers.md", "the speakers labelled"):
+                     "references/speakers.md", "the speakers labelled", "seatmate setup", "Exit code 6",
+                     '"First setup" in setup.md', "First recording"):
             self.assertIn(must, text)
         self.assertLessEqual(len(text.splitlines()), 45, "SKILL.md should keep only the main flow")
         answering = (skill.parent / "references" / "answering.md").read_text(encoding="utf-8")
@@ -66,7 +68,10 @@ class PluginLayoutTest(unittest.TestCase):
                      "Custom folder: Save to a folder you specify.", "full path", "seatmate folder --default", 'seatmate folder "<path>"',
                      "--accept-location", "do not hold the recording up",
                      "a picker only offers folders that exist", "`<picked>/Seatmate` (recommended)",
-                     "A path the user typed is used as it is."):
+                     "A path the user typed is used as it is.", "## First setup", "seatmate setup --yes",
+                     "exits with code 6", "Ask once", "One yes covers every step", "click Allow",
+                     "continues from where it stopped", "Do not install it for them",
+                     "No developer tools were found", "the first minutes will be missed"):
             self.assertIn(must, setup)
 
     def test_instructions_are_in_english(self):
@@ -98,6 +103,10 @@ class PluginLayoutTest(unittest.TestCase):
         who = (PLUGIN / "commands" / "speakers.md").read_text(encoding="utf-8")
         for must in ("references/speakers.md", "exit codes 4 and 5", "$ARGUMENTS"):
             self.assertIn(must, who)
+        setup = (PLUGIN / "commands" / "setup.md").read_text(encoding="utf-8")
+        for must in ("First setup", "ask the user once", "`--yes` only after they agree", "$ARGUMENTS"):
+            self.assertIn(must, setup)
+        self.assertIn("seatmate setup", (PLUGIN / "commands" / "start.md").read_text(encoding="utf-8"))
 
     def test_session_start_hook(self):
         hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
@@ -114,7 +123,8 @@ class PluginLayoutTest(unittest.TestCase):
         self.assertIn("~/Seatmate", text)
         for must in ("/seatmate:export", "seatmate export-folder", "export_transcript_name", "export_extra_folders",
                      "export_summary_name", "export_audio_kbps", "{year}", "/seatmate:speakers",
-                     "seatmate speakers --remove", "no voice profiles", "about 11 MB"):
+                     "seatmate speakers --remove", "no voice profiles", "about 11 MB", "/seatmate:setup",
+                     "you say yes once", "5 to 15 minutes", "command line developer tools"):
             self.assertIn(must, text)
 
     def test_versions_match(self):

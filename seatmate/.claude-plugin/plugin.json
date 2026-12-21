@@ -1,6 +1,6 @@
 {
   "name": "seatmate",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "A companion in the next seat for meetings, seminars, lectures and talks: discuss what is being said with Claude while the event is still going on. Records on your Mac, shows live captions, and writes a transcript and a summary. Apple silicon only.",
   "author": {
     "name": "wctseng99"

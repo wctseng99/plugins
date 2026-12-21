@@ -57,6 +57,8 @@ class CliEndToEndTest(unittest.TestCase):
         r = self.cli("start", "測試")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(str(self.event()), r.stdout)
+        self.assertIn("First recording: live captions appear after about 30 seconds", r.stdout)
+        self.assertIn('"what are they saying?"', r.stdout)
         self.assertEqual(self.event().parent, self.user_home / "Seatmate")
         self.assertEqual(list(self.cwd.iterdir()), [])
         pids = [self.pid(n) for n in ("recorder", "transcriber", "caffeinate")]
@@ -71,6 +73,9 @@ class CliEndToEndTest(unittest.TestCase):
         self.assertIn("Status: stopped", self.cli("status").stdout)
         for pid in pids:
             self.assertFalse(is_alive(pid), pid)
+        again = self.cli("start", "第二場")  # only the very first recording gets the introduction
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertNotIn("First recording", again.stdout)
 
     def test_export_after_stop(self):
         shared = self.tmp / "shared"
@@ -195,9 +200,10 @@ class CliEndToEndTest(unittest.TestCase):
     def test_start_requires_tools(self):
         env = dict(self.env, SEATMATE_WHISPER=str(self.tmp / "no-such-whisper"))
         r = self.cli("start", "測試", env=env)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("Missing", r.stdout)
-        self.assertIn("seatmate doctor", r.stdout)
+        self.assertEqual(r.returncode, 6)
+        self.assertIn("not set up on this Mac yet", r.stdout)
+        self.assertIn("no-such-whisper", r.stdout)
+        self.assertIn("seatmate setup", r.stdout)
 
     def test_start_fails_when_no_audio_arrives(self):
         fifo = self.tmp / "silent.fifo"
